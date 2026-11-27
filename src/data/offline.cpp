@@ -327,6 +327,10 @@ void Downloads::reconcile()
                            "WHERE p.kind = 'artist' AND s.isPrimary = 1"));
     collect(QStringLiteral("SELECT e.songId FROM offline_pins p JOIN playlist_entries e ON e.playlistId = p.targetId "
                            "JOIN songs s ON s.id = e.songId WHERE p.kind = 'playlist'"));
+    collect(QStringLiteral("SELECT COALESCE((SELECT x.id FROM songs x WHERE x.id = e.songId), (SELECT x.id FROM songs x WHERE "
+                           "e.mergeKey LIKE 'so:%' AND x.mergeKey = e.mergeKey ORDER BY x.isPrimary DESC LIMIT 1), 'local~') "
+                           "FROM offline_pins p JOIN local_playlist_entries e ON e.playlistId = CAST(p.targetId AS INTEGER) "
+                           "WHERE p.kind = 'localplaylist'"));
     {   // smart playlists kept offline: whatever their rules select right now (in a stable order)
         QList<QString> specs;
         QSqlQuery q = Database::exec(db, QStringLiteral("SELECT sp.specJson FROM offline_pins p JOIN smart_playlists sp "

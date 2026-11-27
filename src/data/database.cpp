@@ -113,6 +113,16 @@ const char *const kSchemaV5[] = {
     "CREATE INDEX bookmarks_songId ON bookmarks(songId)",
 };
 
+const char *const kSchemaV6[] = {
+    // playlists kept on this device; they may mix tracks of every source. An entry remembers the
+    // recording's mergeKey: when its track leaves one server, a copy elsewhere takes its place.
+    "CREATE TABLE local_playlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', "
+    "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
+    "CREATE TABLE local_playlist_entries (playlistId INTEGER NOT NULL, position INTEGER NOT NULL, songId TEXT NOT NULL, "
+    "mergeKey TEXT NOT NULL, PRIMARY KEY (playlistId, position))",
+    "CREATE INDEX local_playlist_entries_songId ON local_playlist_entries(songId)",
+};
+
 bool configure(QSqlDatabase &db)
 {
     QSqlQuery q(db);
@@ -153,6 +163,8 @@ bool migrate(QSqlDatabase &db, QString *error)
     if (version < 4 && !apply(kSchemaV4, std::size(kSchemaV4)))
         return false;
     if (version < 5 && !apply(kSchemaV5, std::size(kSchemaV5)))
+        return false;
+    if (version < 6 && !apply(kSchemaV6, std::size(kSchemaV6)))
         return false;
     q.exec(QStringLiteral("PRAGMA user_version=%1").arg(Database::SchemaVersion));
     return tx.commit();

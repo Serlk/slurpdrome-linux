@@ -89,7 +89,7 @@
         <location filename="../qml/LibraryPage.qml" line="17" />
         <location filename="../qml/LibraryPage.qml" line="21" />
         <location filename="../qml/LibraryPage.qml" line="144" />
-        <location filename="../qml/LibraryPage.qml" line="179" />
+        <location filename="../qml/LibraryPage.qml" line="181" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -120,19 +120,34 @@
     </message>
 </context>
 <context>
+    <name>LocalPlaylistPage</name>
+    <message numerus="yes">
+        <location filename="../qml/LocalPlaylistPage.qml" line="25" />
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="64" />
-        <location filename="../qml/Main.qml" line="240" />
+        <location filename="../qml/Main.qml" line="71" />
+        <location filename="../qml/Main.qml" line="276" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="72" />
+        <location filename="../qml/Main.qml" line="79" />
         <source>In %n minute(s)</source>
         <translation>
             <numerusform>In %n minute</numerusform><numerusform>In %n minutes</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/Main.qml" line="116" />
+        <source>Sent: %n track(s)</source>
+        <translation>
+            <numerusform>Sent: %n track</numerusform><numerusform>Sent: %n tracks</numerusform></translation>
     </message>
 </context>
 <context>

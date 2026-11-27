@@ -353,6 +353,218 @@ void Library::fetchSimilarArtists(const QString &artistId)
     });
 }
 
+// ---------------- playlists on this device ----------------
+
+namespace {
+// The tracks of a device playlist that still exist, in order: (position, song id). An entry
+// whose track is gone resolves to another copy of the same recording, if there is one.
+const QString kLocalResolved = QStringLiteral(
+    "COALESCE((SELECT x.id FROM songs x WHERE x.id = e.songId), "
+    "(SELECT x.id FROM songs x WHERE e.mergeKey LIKE 'so:%' AND x.mergeKey = e.mergeKey ORDER BY x.isPrimary DESC LIMIT 1))");
+
+struct LocalEntry {
+    QString songId, mergeKey;
+};
+
+QList<LocalEntry> localEntries(QSqlDatabase &db, qint64 id)
+{
+    QList<LocalEntry> out;
+    QSqlQuery q = Database::exec(db, QStringLiteral("SELECT songId, mergeKey FROM local_playlist_entries WHERE playlistId = ? "
+                                                    "ORDER BY position"), {id});
+    while (q.next())
+        out.append({q.value(0).toString(), q.value(1).toString()});
+    return out;
+}
+
+// Positions (in the stored list) of the entries a page shows: its row n is entry rows[n].
+QList<int> shownRows(QSqlDatabase &db, qint64 id)
+{
+    QList<int> rows;
+    QSqlQuery q = Database::exec(db, QStringLiteral("SELECT e.position FROM local_playlist_entries e WHERE e.playlistId = ? "
+                                                    "AND %1 IS NOT NULL ORDER BY e.position").arg(kLocalResolved), {id});
+    while (q.next())
+        rows << q.value(0).toInt();
+    return rows;
+}
+
+void writeLocalEntries(QSqlDatabase &db, qint64 id, const QList<LocalEntry> &entries)
+{
+    Database::Transaction tx(db);
+    Database::exec(db, QStringLiteral("DELETE FROM local_playlist_entries WHERE playlistId = ?"), {id});
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("INSERT INTO local_playlist_entries (playlistId, position, songId, mergeKey) VALUES (?,?,?,?)"));
+    for (int i = 0; i < entries.size(); ++i) {
+        q.addBindValue(id);
+        q.addBindValue(i);
+        q.addBindValue(entries.at(i).songId);
+        q.addBindValue(entries.at(i).mergeKey);
+        q.exec();
+    }
+    Database::exec(db, QStringLiteral("UPDATE local_playlists SET updatedAt = ? WHERE id = ?"),
+                   {QDateTime::currentMSecsSinceEpoch(), id});
+    tx.commit();
+}
+
+QList<LocalEntry> entriesFor(QSqlDatabase &db, const QStringList &songIds)
+{
+    QList<LocalEntry> out;
+    for (const QString &id : songIds) {
+        QSqlQuery q = Database::exec(db, QStringLiteral("SELECT mergeKey FROM songs WHERE id = ?"), {id});
+        if (q.next())
+            out.append({id, q.value(0).toString()});
+    }
+    return out;
+}
+}
+
+QVariantMap Library::localPlaylist(const QString &id) const
+{
+    QSqlDatabase db = Database::get();
+    QSqlQuery q = Database::exec(db, QStringLiteral(
+        "SELECT p.name, (SELECT COUNT(*) FROM local_playlist_entries e WHERE e.playlistId = p.id AND %1 IS NOT NULL), "
+        "(SELECT COALESCE(SUM(s.duration), 0) FROM local_playlist_entries e JOIN songs s ON s.id = %1 WHERE e.playlistId = p.id), "
+        "(SELECT s.coverArt FROM local_playlist_entries e JOIN songs s ON s.id = %1 WHERE e.playlistId = p.id ORDER BY e.position LIMIT 1) "
+        "FROM local_playlists p WHERE p.id = ?").arg(kLocalResolved), {id.toLongLong()});
+    if (!q.next())
+        return {};
+    return {{QStringLiteral("id"), id}, {QStringLiteral("name"), q.value(0)}, {QStringLiteral("count"), q.value(1)},
+            {QStringLiteral("duration"), q.value(2)}, {QStringLiteral("coverArt"), q.value(3).toString()}};
+}
+
+QVariantList Library::localPlaylists() const
+{
+    QSqlDatabase db = Database::get();
+    QVariantList out;
+    QSqlQuery q = Database::exec(db, QStringLiteral(
+        "SELECT p.id, p.name, (SELECT COUNT(*) FROM local_playlist_entries e WHERE e.playlistId = p.id) "
+        "FROM local_playlists p ORDER BY p.name COLLATE NOCASE"));
+    while (q.next())
+        out.append(QVariantMap{{QStringLiteral("id"), q.value(0).toString()}, {QStringLiteral("name"), q.value(1)},
+                               {QStringLiteral("count"), q.value(2)}});
+    return out;
+}
+
+QStringList Library::localPlaylistSongIds(const QString &id) const
+{
+    return idList(QStringLiteral("SELECT %1 FROM local_playlist_entries e WHERE e.playlistId = ? AND %1 IS NOT NULL "
+                                 "ORDER BY e.position").arg(kLocalResolved), {id.toLongLong()});
+}
+
+QString Library::createLocalPlaylist(const QString &name, const QStringList &songIds)
+{
+    QSqlDatabase db = Database::get();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QSqlQuery q = Database::exec(db, QStringLiteral("INSERT INTO local_playlists (name, createdAt, updatedAt) VALUES (?,?,?)"),
+                                 {name.trimmed(), now, now});
+    const qint64 id = q.lastInsertId().toLongLong();
+    q.finish();
+    writeLocalEntries(db, id, entriesFor(db, songIds));
+    Q_EMIT changed();
+    return QString::number(id);
+}
+
+void Library::addToLocalPlaylist(const QString &id, const QStringList &songIds)
+{
+    QSqlDatabase db = Database::get();
+    writeLocalEntries(db, id.toLongLong(), localEntries(db, id.toLongLong()) + entriesFor(db, songIds));
+    Q_EMIT changed();
+}
+
+void Library::removeFromLocalPlaylist(const QString &id, int index)
+{
+    QSqlDatabase db = Database::get();
+    const QList<int> rows = shownRows(db, id.toLongLong());
+    QList<LocalEntry> entries = localEntries(db, id.toLongLong());
+    if (index < 0 || index >= rows.size() || rows.at(index) >= entries.size())
+        return;
+    entries.removeAt(rows.at(index));
+    writeLocalEntries(db, id.toLongLong(), entries);
+    Q_EMIT changed();
+}
+
+void Library::moveInLocalPlaylist(const QString &id, int from, int to)
+{
+    QSqlDatabase db = Database::get();
+    const QList<int> rows = shownRows(db, id.toLongLong());
+    QList<LocalEntry> entries = localEntries(db, id.toLongLong());
+    if (from < 0 || to < 0 || from >= rows.size() || to >= rows.size() || from == to || rows.last() >= entries.size())
+        return;
+    entries.move(rows.at(from), rows.at(to));
+    writeLocalEntries(db, id.toLongLong(), entries);
+    Q_EMIT changed();
+}
+
+void Library::renameLocalPlaylist(const QString &id, const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        return;
+    QSqlDatabase db = Database::get();
+    Database::exec(db, QStringLiteral("UPDATE local_playlists SET name = ?, updatedAt = ? WHERE id = ?"),
+                   {name.trimmed(), QDateTime::currentMSecsSinceEpoch(), id.toLongLong()});
+    Q_EMIT changed();
+}
+
+void Library::deleteLocalPlaylist(const QString &id)
+{
+    QSqlDatabase db = Database::get();
+    {
+        Database::Transaction tx(db);
+        Database::exec(db, QStringLiteral("DELETE FROM local_playlist_entries WHERE playlistId = ?"), {id.toLongLong()});
+        Database::exec(db, QStringLiteral("DELETE FROM local_playlists WHERE id = ?"), {id.toLongLong()});
+        Database::exec(db, QStringLiteral("DELETE FROM offline_pins WHERE kind = 'localplaylist' AND targetId = ?"), {id});
+        tx.commit();
+    }
+    Q_EMIT changed();
+}
+
+QString Library::importServerPlaylist(const QString &playlistId)
+{
+    const QVariantMap p = playlist(playlistId);
+    if (p.isEmpty())
+        return {};
+    return createLocalPlaylist(p.value(QStringLiteral("title")).toString(), playlistSongIds(playlistId));
+}
+
+void Library::exportLocalPlaylist(const QString &id, const QString &sourceId)
+{
+    Source source;
+    const QString name = localPlaylist(id).value(QStringLiteral("name")).toString();
+    if (name.isEmpty() || !m_sources->find(sourceId, &source) || !source.server) {
+        Q_EMIT playlistExported(false, tr("This playlist's server is not set up any more"), 0, 0);
+        return;
+    }
+    const QStringList songIds = localPlaylistSongIds(id);
+    QPointer<Library> self(this);
+    QThreadPool::globalInstance()->start([self, source, name, songIds] {
+        QString error;
+        int missing = 0;
+        QStringList raws;
+        try {
+            QSqlDatabase db = Database::get();
+            for (const QString &songId : songIds) {
+                const QString raw = Gid::isVirtual(songId) ? QString() : rawOn(db, songId, source.id);
+                if (raw.isEmpty())
+                    ++missing;   // this server has no copy of it
+                else
+                    raws << raw;
+            }
+            SubsonicClient api(source.credentials());
+            api.setTimeout(20000);
+            const QString created = api.createPlaylist(name, raws);
+            if (!created.isEmpty())
+                refreshPlaylist(api, db, source.id, created);
+        } catch (const SubsonicError &e) {
+            error = e.message;
+        }
+        QMetaObject::invokeMethod(qApp, [self, error, added = int(raws.size()), missing] {
+            if (!self)
+                return;
+            self->refresh();
+            Q_EMIT self->playlistExported(error.isEmpty(), error, added, missing);
+        }, Qt::QueuedConnection);
+    });
+}
+
 // ---------------- smart playlists ----------------
 
 QVariantMap Library::smartPlaylist(const QString &id) const
@@ -544,19 +756,27 @@ QString LibraryModel::sql(QVariantList *args) const
         q += m_sort == QLatin1String("starred") ? QStringLiteral(" AND r.starred = 1 ORDER BY r.starredAt DESC")
                                                 : QStringLiteral(" ORDER BY r.search");
     } else if (m_kind == QLatin1String("playlists")) {
-        // smart playlists first, then the servers' own
+        // smart playlists first, then those on this device, then the servers' own
+        const QString localCols = QStringLiteral(
+            "'device~' || p.id, 'local', p.name, '', '', '', NULL, NULL, NULL, 0, 0, 0, 0, "
+            "(SELECT COUNT(*) FROM local_playlist_entries e WHERE e.playlistId = p.id), 0, NULL, 0, NULL");
+        QString local = QStringLiteral("SELECT %1 FROM local_playlists p").arg(localCols);
         const QString smartCols = QStringLiteral(
-            "'smart~' || p.id, 'smart', p.name, '', '', '', NULL, NULL, NULL, 0, 0, 0, 0, 0, 0, NULL, 0, NULL");
+            "'smart~' || p.id, 'smart' AS kind, p.name AS title, '', '', '', NULL, NULL, NULL, 0, 0, 0, 0, 0, 0, NULL, 0, NULL");
         QString smart = QStringLiteral("SELECT %1 FROM smart_playlists p").arg(smartCols);
         QString server = QStringLiteral("SELECT %1 FROM playlists p").arg(kPlaylistCols);
         if (filtered) {
             const QString pattern = QStringLiteral("(?i)") + QRegularExpression::escape(m_filter.trimmed());
             smart += QStringLiteral(" WHERE p.name REGEXP ?");
             server += QStringLiteral(" WHERE p.name REGEXP ?");
+            local += QStringLiteral(" WHERE p.name REGEXP ?");
+            args->append(pattern);
             args->append(pattern);
             args->append(pattern);
         }
-        q = QStringLiteral("SELECT * FROM (%1 UNION ALL %2) ORDER BY 2 DESC, 3 COLLATE NOCASE").arg(smart, server);
+        q = QStringLiteral("SELECT * FROM (%1 UNION ALL %2 UNION ALL %3) ORDER BY CASE kind WHEN 'smart' THEN 0 WHEN 'local' THEN 1 "
+                           "ELSE 2 END, title COLLATE NOCASE")
+                .arg(smart, local, server);
     } else if (m_kind == QLatin1String("smartSongs")) {
         QSqlDatabase db = Database::get();
         QString spec;
@@ -591,6 +811,10 @@ QString LibraryModel::sql(QVariantList *args) const
         q = QStringLiteral("SELECT %1 FROM songs s WHERE s.isPrimary = 1 AND s.genre = ? ORDER BY s.artist COLLATE NOCASE, "
                            "s.year, s.album, s.disc, s.track").arg(kSongCols);
         args->append(m_arg);
+    } else if (m_kind == QLatin1String("localSongs")) {
+        q = QStringLiteral("SELECT %1 FROM local_playlist_entries e JOIN songs s ON s.id = %2 WHERE e.playlistId = ? "
+                           "ORDER BY e.position").arg(kSongCols, kLocalResolved);
+        args->append(m_arg.toLongLong());
     } else if (m_kind == QLatin1String("playlistSongs")) {
         q = QStringLiteral("SELECT %1 FROM playlist_entries e JOIN songs s ON s.id = e.songId WHERE e.playlistId = ? "
                            "ORDER BY e.position").arg(kSongCols);

@@ -49,6 +49,23 @@ public:
     // through similarArtists().
     Q_INVOKABLE void fetchSimilarArtists(const QString &artistId);
 
+    // ---- playlists on this device (ids are numbers; in lists they appear as "device~<id>") ----
+    // They may mix tracks of every source, need no server, and can be sent to one later.
+    Q_INVOKABLE QVariantMap localPlaylist(const QString &id) const;      // { id, name, count, duration }
+    Q_INVOKABLE QVariantList localPlaylists() const;                     // [{ id, name, count }]
+    Q_INVOKABLE QStringList localPlaylistSongIds(const QString &id) const;
+    Q_INVOKABLE QString createLocalPlaylist(const QString &name, const QStringList &songIds);
+    Q_INVOKABLE void addToLocalPlaylist(const QString &id, const QStringList &songIds);
+    Q_INVOKABLE void removeFromLocalPlaylist(const QString &id, int index);
+    Q_INVOKABLE void moveInLocalPlaylist(const QString &id, int from, int to);
+    Q_INVOKABLE void renameLocalPlaylist(const QString &id, const QString &name);
+    Q_INVOKABLE void deleteLocalPlaylist(const QString &id);
+    // A copy of a server's playlist that lives here from now on. Returns its id.
+    Q_INVOKABLE QString importServerPlaylist(const QString &playlistId);
+    // Creates the playlist on a server from that server's copies of the tracks; what it does
+    // not have is left out. Answers with playlistExported().
+    Q_INVOKABLE void exportLocalPlaylist(const QString &id, const QString &sourceId);
+
     // ---- smart playlists (ids are numbers; in lists they appear as "smart~<id>") ----
     Q_INVOKABLE QVariantMap smartPlaylist(const QString &id) const;      // { id, name, spec (JSON text) }
     Q_INVOKABLE QString saveSmartPlaylist(const QString &id, const QString &name, const QString &specJson);
@@ -70,6 +87,7 @@ Q_SIGNALS:
     void downloadChanged(const QString &songId, int state);
     void ratingChanged(const QString &songId, int rating);
     void playlistDone(bool ok, const QString &message, const QString &playlistId);
+    void playlistExported(bool ok, const QString &message, int added, int missing);
     void similarArtists(const QString &artistId, const QVariantList &artists);
 
 private:

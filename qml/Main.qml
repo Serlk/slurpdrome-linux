@@ -53,8 +53,15 @@ ApplicationWindow {
     // ---- playlists ----
     // Where to put these tracks: one of the servers' playlists, or a new one.
     function choosePlaylist(ids) {
-        var list = [{ icon: "plus", text: qsTr("New playlist…"),
-                      run: () => ask(qsTr("New playlist"), qsTr("Name"), "", (name) => library.createPlaylist(name, ids)) }]
+        var list = [{ icon: "plus", text: qsTr("New playlist on this device…"),
+                      run: () => ask(qsTr("New playlist"), qsTr("Name"), "", (name) => { library.createLocalPlaylist(name, ids); toast(qsTr("Playlist saved")) }) }]
+        if (sources.list.some((s) => s.server))
+            list.push({ icon: "plus", text: qsTr("New playlist on the server…"),
+                        run: () => ask(qsTr("New playlist"), qsTr("Name"), "", (name) => library.createPlaylist(name, ids)) })
+        var mine = library.localPlaylists()
+        for (var li = 0; li < mine.length; ++li)
+            list.push({ icon: "note", text: mine[li].name,
+                        run: ((p) => () => { library.addToLocalPlaylist(p.id, ids); toast(qsTr("Added to “%1”").arg(p.name)) })(mine[li]) })
         for (var i = 0; i < playlistChoices.count; ++i) {
             var p = playlistChoices.get(i)
             if (p.type !== "playlist")
@@ -90,7 +97,7 @@ ApplicationWindow {
         list = list.concat([
             { icon: "playlistAdd", text: qsTr("Add to a playlist"), run: () => choosePlaylist([c.id]) },
             { icon: "list", text: qsTr("Save the queue as a playlist"),
-              run: () => ask(qsTr("Save the queue"), qsTr("Name"), "", (name) => library.createPlaylist(name, player.queueIds())) },
+              run: () => ask(qsTr("Save the queue"), qsTr("Name"), "", (name) => { library.createLocalPlaylist(name, player.queueIds()); toast(qsTr("Playlist saved")) }) },
             { icon: "radio", text: qsTr("Song mix"), run: () => { toast(qsTr("Building a mix…")); mixes.playInstant("song", c.id) } }
         ])
         if (c.albumId)
@@ -103,9 +110,15 @@ ApplicationWindow {
     LibraryModel { id: playlistChoices; kind: "playlists" }
     Connections {
         target: library
+        function onPlaylistExported(ok, message, added, missing) {
+            toast(!ok ? qsTr("Playlist not saved: %1").arg(message)
+                      : missing > 0 ? qsTr("Sent: %1 tracks; %2 are not on that server").arg(added).arg(missing)
+                                    : qsTr("Sent: %n track(s)", "", added))
+        }
         function onPlaylistDone(ok, message, playlistId) { toast(ok ? qsTr("Playlist saved") : qsTr("Playlist not saved: %1").arg(message)) }
     }
     function openMix(key, tint) { playerSheet.close(); stack.push(mixPage, { mixKey: key, tint: tint || 0 }) }
+    function openLocalPlaylist(id) { playerSheet.close(); stack.push(localPlaylistPage, { playlistId: id }) }
     function openSmartPlaylist(id) { playerSheet.close(); stack.push(smartPage, { playlistId: id }) }
     function openSmartEditor(id) { playerSheet.close(); stack.push(smartEditor, { playlistId: id || "" }) }
     function showHelp() { helpSheet.open() }
@@ -172,7 +185,8 @@ ApplicationWindow {
     function idsOf(item) {
         return item.type === "album" ? library.albumSongIds(item.id)
              : item.type === "artist" ? library.artistSongIds(item.id)
-             : item.type === "playlist" ? library.playlistSongIds(item.id) : [item.id]
+             : item.type === "playlist" ? library.playlistSongIds(item.id)
+             : item.type === "local" ? library.localPlaylistSongIds(item.id.replace("device~", "")) : [item.id]
     }
     function showActions(item, extra) {
         if (item && item.type === "mix") {
@@ -181,6 +195,26 @@ ApplicationWindow {
                 { icon: "shuffle", text: qsTr("Shuffle"), run: () => mixes.play(item.key, true) },
                 { icon: "spark", text: qsTr("New mixes"), run: () => mixes.refresh(true) }
             ])
+            return
+        }
+        if (item && item.type === "local") {
+            var lid = item.id.replace("device~", "")
+            var keptLocal = downloads.isPinned("localplaylist", lid)
+            var acts = [
+                { icon: "play", text: qsTr("Play"), run: () => player.playSongs(idsOf(item), 0, false, "playlist") },
+                { icon: "shuffle", text: qsTr("Shuffle"), run: () => player.playSongs(idsOf(item), 0, true, "playlist") },
+                { icon: "next", text: qsTr("Play next"), run: () => { player.playNext(idsOf(item)); toast(qsTr("Will play next")) } },
+                { icon: "queue", text: qsTr("Add to the queue"), run: () => { player.enqueue(idsOf(item)); toast(qsTr("Added to the queue")) } },
+                { icon: keptLocal ? "trash" : "download", text: keptLocal ? qsTr("Stop keeping offline") : qsTr("Keep offline"),
+                  run: () => { downloads.setPinned("localplaylist", lid, !keptLocal); toast(keptLocal ? qsTr("No longer kept offline") : qsTr("Will be kept offline")) } },
+                { icon: "edit", text: qsTr("Rename"), run: () => ask(qsTr("Rename the playlist"), qsTr("Name"), item.title, (name) => library.renameLocalPlaylist(lid, name)) }
+            ]
+            var servers = sources.list.filter((s) => s.server)
+            for (var si = 0; si < servers.length; ++si)
+                acts.push({ icon: "sync", text: qsTr("Copy to %1").arg(servers[si].name),
+                            run: ((sid) => () => { toast(qsTr("Sending the playlist…")); library.exportLocalPlaylist(lid, sid) })(servers[si].id) })
+            acts.push({ icon: "trash", text: qsTr("Delete the playlist"), run: () => library.deleteLocalPlaylist(lid) })
+            actionSheet.open(item.title, qsTr("On this device"), acts)
             return
         }
         if (item && item.type === "smart") {
@@ -233,6 +267,8 @@ ApplicationWindow {
         if (item.type !== "artist")
             list.push({ icon: "playlistAdd", text: qsTr("Add to a playlist"), run: () => choosePlaylist(idsOf(item)) })
         if (item.type === "playlist") {
+            list.push({ icon: "download", text: qsTr("Copy to this device"),
+                        run: () => { library.importServerPlaylist(item.id); toast(qsTr("Playlist saved")) } })
             list.push({ icon: "edit", text: qsTr("Rename"), run: () => ask(qsTr("Rename the playlist"), qsTr("Name"), item.title, (name) => library.renamePlaylist(item.id, name)) })
             list.push({ icon: "trash", text: qsTr("Delete the playlist"), run: () => library.deletePlaylist(item.id) })
         }
@@ -270,6 +306,7 @@ ApplicationWindow {
     Component { id: smartPage; SmartPlaylistPage { } }
     Component { id: smartEditor; SmartEditorPage { } }
     Component { id: equalizerPage; EqualizerPage { } }
+    Component { id: localPlaylistPage; LocalPlaylistPage { } }
 
     StackView {
         id: stack

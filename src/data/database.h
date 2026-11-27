@@ -25,5 +25,5 @@ private:
     bool m_done = false;
 };
 
-inline constexpr int SchemaVersion = 5;
+inline constexpr int SchemaVersion = 6;
 }

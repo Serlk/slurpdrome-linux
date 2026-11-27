@@ -170,15 +170,17 @@ FocusScope {
             KeyNavigation.up: filter
             function open(row) {
                 var it = lists.model.get(row)
-                if (it.type === "smart") win.openSmartPlaylist(it.id.replace("smart~", "")); else win.openPlaylist(it.id)
+                if (it.type === "smart") win.openSmartPlaylist(it.id.replace("smart~", ""))
+                else if (it.type === "local") win.openLocalPlaylist(it.id.replace("device~", ""))
+                else win.openPlaylist(it.id)
             }
             delegate: ListRow {
                 width: lists.width
                 title: model.title
                 subtitle: model.type === "smart" ? qsTr("Smart playlist")
-                        : qsTr("%n track(s)", "", model.count) + (model.duration > 0 ? " · " + Theme.time(model.duration * 1000) : "")
+                        : (model.type === "local" ? qsTr("On this device") + " · " : "") + qsTr("%n track(s)", "", model.count) + (model.duration > 0 ? " · " + Theme.time(model.duration * 1000) : "")
                 art: model.coverArt
-                placeholder: model.type === "smart" ? "spark" : "list"
+                placeholder: model.type === "smart" ? "spark" : model.type === "local" ? "note" : "list"
                 current: ListView.isCurrentItem && lists.activeFocus
                 onActivated: { lists.currentIndex = index; lists.open(index) }
                 onMenuRequested: { lists.currentIndex = index; win.showActions(lists.model.get(index)) }

@@ -697,6 +697,102 @@ private Q_SLOTS:
         p->pause();
     }
 
+    void playlistsOnTheDevice()
+    {
+        Library *lib = m_app->library();
+        auto count = [](const QString &sql) {
+            QSqlDatabase db = Database::get();
+            QSqlQuery q = Database::exec(db, sql);
+            return q.next() ? q.value(0).toInt() : -1;
+        };
+        // tracks of both servers side by side
+        const QString id = lib->createLocalPlaylist(QStringLiteral(" Mine "), {QStringLiteral("s1~so3"), QStringLiteral("s2~so40"),
+                                                                             QStringLiteral("s1~so7"), QStringLiteral("nowhere~x")});
+        QCOMPARE(lib->localPlaylist(id).value(QStringLiteral("name")).toString(), QStringLiteral("Mine"));
+        QCOMPARE(lib->localPlaylistSongIds(id), (QStringList{QStringLiteral("s1~so3"), QStringLiteral("s2~so40"), QStringLiteral("s1~so7")}));
+        lib->addToLocalPlaylist(id, {QStringLiteral("s1~so9")});
+        lib->moveInLocalPlaylist(id, 0, 2);
+        QCOMPARE(lib->localPlaylistSongIds(id), (QStringList{QStringLiteral("s2~so40"), QStringLiteral("s1~so7"), QStringLiteral("s1~so3"),
+                                                              QStringLiteral("s1~so9")}));
+        lib->removeFromLocalPlaylist(id, 1);
+        QCOMPARE(lib->localPlaylist(id).value(QStringLiteral("count")).toInt(), 3);
+        QCOMPARE(lib->localPlaylist(id).value(QStringLiteral("duration")).toInt(), 540);
+
+        // a track that left its server is replaced by a copy of the same recording
+        {
+            QSqlDatabase db = Database::get();
+            Database::exec(db, QStringLiteral("UPDATE local_playlist_entries SET songId = 'gone~so40' WHERE playlistId = ? AND songId = 's2~so40'"),
+                           {id.toLongLong()});
+        }
+        QCOMPARE(lib->localPlaylistSongIds(id).first(), QStringLiteral("s1~so40"));
+        lib->removeFromLocalPlaylist(id, 2);   // rows are those shown, whatever is stored
+        QCOMPARE(lib->localPlaylistSongIds(id), (QStringList{QStringLiteral("s1~so40"), QStringLiteral("s1~so3")}));
+
+        // in the list of playlists: after the smart ones, before the servers'
+        {
+            LibraryModel lists;
+            lists.setKind(QStringLiteral("playlists"));
+            lists.componentComplete();
+            QStringList types;
+            for (int i = 0; i < lists.count(); ++i)
+                types << lists.get(i).value(QStringLiteral("type")).toString();
+            QVERIFY2(types.contains(QStringLiteral("local")), qPrintable(types.join(QLatin1Char(' '))));
+            QVERIFY(types.indexOf(QStringLiteral("local")) < types.indexOf(QStringLiteral("playlist")));
+            QCOMPARE(lists.get(int(types.indexOf(QStringLiteral("local")))).value(QStringLiteral("count")).toInt(), 2);
+        }
+
+        // a server's playlist copied here, and this one sent to a server
+        const QString copy = lib->importServerPlaylist(QStringLiteral("s2~pl1"));
+        QVERIFY(!copy.isEmpty());
+        QCOMPARE(lib->localPlaylistSongIds(copy).size(), 3);
+        QCOMPARE(lib->localPlaylists().size(), 2);
+        QSignalSpy exported(lib, &Library::playlistExported);
+        m_good.calls.clear();
+        lib->exportLocalPlaylist(id, QStringLiteral("s2"));
+        QVERIFY(exported.wait(10000));
+        QVERIFY2(exported.first().at(0).toBool(), qPrintable(exported.first().at(1).toString()));
+        QCOMPARE(exported.first().at(2).toInt(), 2);
+        QCOMPARE(exported.first().at(3).toInt(), 0);
+        QVERIFY2(m_good.calls.join(QLatin1Char(' ')).contains(QStringLiteral("createPlaylist")), qPrintable(m_good.calls.join(QLatin1Char(' '))));
+
+        {   // (the copy on the server is not needed by the tests that follow)
+            QString sent;
+            {
+                QSqlDatabase db = Database::get();
+                QSqlQuery q = Database::exec(db, QStringLiteral("SELECT id FROM playlists WHERE sourceId = 's2' AND name = 'Mine'"));
+                QVERIFY(q.next());
+                sent = q.value(0).toString();
+            }
+            QCOMPARE(lib->playlistSongIds(sent).size(), 2);
+            QSignalSpy done(lib, &Library::playlistDone);
+            lib->deletePlaylist(sent);
+            QVERIFY(done.wait(10000));
+            QVERIFY(lib->playlist(sent).isEmpty());
+        }
+
+        // kept offline like any other playlist
+        const int before = count(QStringLiteral("SELECT COUNT(*) FROM downloads"));
+        m_app->downloads()->setPinned(QStringLiteral("localplaylist"), id, true);
+        QTRY_COMPARE(count(QStringLiteral("SELECT COUNT(*) FROM downloads")), before + 2);
+        m_app->downloads()->setPinned(QStringLiteral("localplaylist"), id, false);
+        QTRY_COMPARE(count(QStringLiteral("SELECT COUNT(*) FROM downloads")), before);
+
+        js(QStringLiteral("go(1)"));
+        js(QStringLiteral("openLocalPlaylist('%1')").arg(id));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        shot(QStringLiteral("39-device-playlist"));
+        js(QStringLiteral("showActions(stack.currentItem.asItem)"));
+        shot(QStringLiteral("40-device-playlist-actions"));
+        js(QStringLiteral("back()"));
+        lib->renameLocalPlaylist(id, QStringLiteral("Mine too"));
+        QCOMPARE(lib->localPlaylist(id).value(QStringLiteral("name")).toString(), QStringLiteral("Mine too"));
+        lib->deleteLocalPlaylist(id);
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);   // its page closes
+        lib->deleteLocalPlaylist(copy);
+        QVERIFY(lib->localPlaylists().isEmpty());
+        js(QStringLiteral("go(0)"));
+    }
+
     void queueSurvivesARestart()
     {
         Player *p = m_app->player();

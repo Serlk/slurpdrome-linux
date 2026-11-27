@@ -34,6 +34,8 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
 - **Audiobooks** — by genre or by shape (albums of long tracks): the place in every book is remembered and
   shared with other clients through the server's bookmarks, "Continue listening" on the home page, a speed
   of their own, a short rewind after a long pause, bookmarks with notes inside chapters.
+- **Playlists on the device** — tracks of any source side by side, reordered freely, kept offline; a server's
+  playlist can be copied here and a device playlist sent to a server (as that server's copies of the tracks).
 - **A seek bar that knows the track** — how much of the file is on the device, and its loudness profile as a
   waveform once all of it is.
 - **Queue** — reorder, remove, play next, shuffle and un-shuffle, repeat; survives a restart with its position.
@@ -43,7 +45,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): device-local playlists, DLNA / Chromecast, skipping silence.
+Not here yet (the Android version has them): DLNA / Chromecast, skipping silence.
 
 ## Build
 ```sh
