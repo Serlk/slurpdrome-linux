@@ -1,4 +1,5 @@
 #pragma once
+#include "eq.h"
 #include "output.h"
 #include <QObject>
 #include <QTimer>
@@ -29,6 +30,8 @@ public:
         qint64 clipStartMs = 0, clipEndMs = 0;
         qint64 startMs = 0;       // start playing from here
         std::shared_ptr<Fetch> fetch;   // set: play this download in progress instead of the url
+        // As the next track: blend into it over this long instead of joining gaplessly.
+        qint64 fadeMs = 0;
     };
 
     // With no output the caller pulls audio itself through render() (tests, offline use).
@@ -42,6 +45,12 @@ public:
     void seek(qint64 ms);
     void stop();
     void setVolume(float volume);
+    // 0.5 … 3, pitch kept. Takes effect at once (what was buffered at the old speed is dropped).
+    void setSpeed(double speed);
+    double speed() const { return m_speed.load(); }
+    // The equaliser in effect; null switches it off. Heard immediately.
+    void setEq(EqConfig *config) { m_eq.set(config); }
+    AudioOutput *output() const { return m_output.get(); }
 
     quint64 audibleToken() const { return m_audibleToken.load(); }
     qint64 positionMs() const;
@@ -65,6 +74,7 @@ private:
         enum Kind { Start, End } kind;
         quint64 token;
         qint64 baseMs, durationMs;
+        double speed;
     };
     struct Event {
         enum Kind { Started, Finished, Failed } kind;
@@ -90,6 +100,7 @@ private:
     Track m_playCmd, m_nextCmd;
     qint64 m_seekCmd = -1;
     quint64 m_seekAudible = 0;          // what was audible when the seek was asked for
+    double m_speedCmd = 1.0;
     std::atomic<bool> m_abort{false};   // interrupts blocking I/O in the decode thread
 
     // ---- ring (m_ring) ----
@@ -103,6 +114,7 @@ private:
     int m_gen = 0;
     qint64 m_audibleStart = 0;          // frame at which the audible track began
     qint64 m_audibleBaseMs = 0;
+    double m_audibleSpeed = 1.0;
     bool m_ended = true;                // reader side: nothing audible
     std::vector<Event> m_events;
 
@@ -113,4 +125,6 @@ private:
     std::atomic<bool> m_active{false};   // something is playing or about to
     std::atomic<bool> m_buffering{false};
     std::atomic<float> m_volume{1.0f};
+    std::atomic<double> m_speed{1.0};
+    EqProcessor m_eq;                    // runs in render()
 };

@@ -5,6 +5,7 @@
 #include "player/decoder.h"
 #include "net/fetch.h"
 #include "player/engine.h"
+#include "player/eq.h"
 #include "player/output.h"
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -14,6 +15,7 @@
 #include <QTest>
 #include <QThread>
 #include <cmath>
+#include <mutex>
 
 struct Heard {
     qint64 frames = 0;       // frames that carried audio
@@ -143,6 +145,153 @@ private Q_SLOTS:
         QCOMPARE(e.audibleToken(), 2);
         QVERIFY(qAbs(e.positionMs() - 1000) < 10);
         QCOMPARE(e.durationMs(), 1000);
+    }
+
+    void crossfadeBlendsIntoTheNextTrack()
+    {
+        Engine e;
+        e.play({1, m_long, 1.0f, 0, 0, 0});
+        Engine::Track next{2, m_b, 1.0f, 0, 0, 0};
+        next.fadeMs = 500;
+        e.setNext(next);
+        Heard h = listen(e, 48000 * 2);        // two seconds in: still the first track alone
+        QCOMPARE(e.audibleToken(), 1);
+        h = listen(e, 48000 * 3 / 4, h);       // 2.75 s: in the middle of the overlap
+        QCOMPARE(e.audibleToken(), 2);         // the incoming track is what "plays"
+        QVERIFY2(qAbs(e.positionMs() - 250) < 15, qPrintable(QString::number(e.positionMs())));
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, (QList<quint64>{1, 2}));
+        // 3 s + 1 s, half a second of which is shared
+        QVERIFY2(qAbs(h.frames - 168000) < 256, qPrintable(QString::number(h.frames)));
+        QCOMPARE(h.quietBlocks, 0);
+        QVERIFY2(h.peak < 1.2f, qPrintable(QString::number(h.peak)));
+        QVERIFY(qAbs(e.positionMs() - 1000) < 10);
+    }
+
+    void seekBackOutOfACrossfade()
+    {
+        Engine e;
+        e.play({1, m_long, 1.0f, 0, 0, 0});
+        Engine::Track next{2, m_b, 1.0f, 0, 0, 0};
+        next.fadeMs = 500;
+        e.setNext(next);
+        Heard h = listen(e, 48000 * 2);        // the decoder is in the overlap, the listener is not
+        e.seek(1000);
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, (QList<quint64>{1, 2}));
+        // 2 s heard, then from 1.0 s again: 2 s + 1 s − 0.5 s
+        QVERIFY2(qAbs(h.frames - 48000 * 9 / 2) < 512, qPrintable(QString::number(h.frames)));
+    }
+
+    void speedKeepsThePositionHonest()
+    {
+        Engine e;
+        e.setSpeed(2.0);
+        e.play({1, m_long, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 48000);            // one second of listening = two of the track
+        QVERIFY2(qAbs(e.positionMs() - 2000) < 30, qPrintable(QString::number(e.positionMs())));
+        e.setSpeed(1.0);                       // from here on in real time
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - 96000) < 4800, qPrintable(QString::number(h.frames)));
+        QCOMPARE(h.quietBlocks, 0);
+        QVERIFY2(qAbs(e.positionMs() - 3000) < 40, qPrintable(QString::number(e.positionMs())));
+        QCOMPARE(e.durationMs(), 3000);
+    }
+
+    void slowSpeedPlaysTheWholeTrack()
+    {
+        Engine e;
+        e.setSpeed(0.5);
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        const Heard h = listen(e);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - 96000) < 4800, qPrintable(QString::number(h.frames)));
+        QVERIFY2(qAbs(e.positionMs() - 1000) < 40, qPrintable(QString::number(e.positionMs())));
+    }
+
+    void equaliserShapesTheSound()
+    {
+        auto rms = [](const std::vector<float> &v) {
+            double sum = 0;
+            for (size_t i = v.size() / 2; i < v.size(); ++i)   // the settled half
+                sum += double(v[i]) * v[i];
+            return std::sqrt(sum / double(v.size() / 2));
+        };
+        auto sine = [](double hz, float amp) {
+            std::vector<float> v(48000 * 2);
+            for (int i = 0; i < 48000; ++i)
+                v[size_t(i) * 2] = v[size_t(i) * 2 + 1] = amp * float(std::sin(2 * M_PI * hz * i / 48000.0));
+            return v;
+        };
+        EqProfile p;
+        p.limiter = false;
+        p.bands = {{EqBand::Peak, 100, 6, 1.41}};
+        QVERIFY(qAbs(p.responseDb(100) - 6) < 0.05);
+        QVERIFY(qAbs(p.responseDb(5000)) < 0.1);
+
+        EqProcessor eq;
+        eq.set(EqConfig::compile(p, true, 48000));
+        std::vector<float> low = sine(100, 0.1f), high = sine(5000, 0.1f);
+        const double lowIn = rms(low), highIn = rms(high);
+        eq.process(low.data(), 48000, 48000);
+        QVERIFY2(qAbs(rms(low) / lowIn - 1.995) < 0.03, qPrintable(QString::number(rms(low) / lowIn)));
+        eq.process(high.data(), 48000, 48000);
+        QVERIFY(qAbs(rms(high) / highIn - 1.0) < 0.02);
+
+        // a boost that would clip is held under the ceiling
+        p.limiter = true;
+        p.bands = {{EqBand::LowShelf, 200, 12, 0.71}};
+        eq.set(EqConfig::compile(p, true, 48000));
+        std::vector<float> loud = sine(60, 0.9f);
+        eq.process(loud.data(), 48000, 48000);
+        float peak = 0;
+        for (float x : loud)
+            peak = qMax(peak, std::fabs(x));
+        QVERIFY2(peak <= 0.978f && peak > 0.9f, qPrintable(QString::number(peak)));
+
+        // off, or flat: nothing to run
+        QVERIFY(!EqConfig::compile(p, false, 48000));
+        QVERIFY(!EqConfig::compile(EqProfile::builtins().first(), true, 48000));
+        eq.set(nullptr);
+        std::vector<float> same = sine(100, 0.1f);
+        eq.process(same.data(), 48000, 48000);
+        QCOMPARE(same, sine(100, 0.1f));
+    }
+
+    void equaliserProfilesRoundTrip()
+    {
+        const EqProfile p = EqProfile::parseAutoEq(QStringLiteral("autoeq:1"), QStringLiteral("Cans"), QStringLiteral(
+            "Preamp: -6.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70\n"
+            "Filter 2: ON PK Fc 2400 Hz Gain -3.1 dB Q 1.85\nFilter 3: ON HSC Fc 10000 Hz Gain 2 dB Q 0.7\n"
+            "Filter 4: OFF PK Fc 50 Hz Gain 1 dB Q 1\n"));
+        QCOMPARE(p.id, QStringLiteral("autoeq:1"));
+        QCOMPARE(p.preampDb, -6.2);
+        QCOMPARE(p.bands.size(), 3);
+        QCOMPARE(p.bands.at(0).type, EqBand::LowShelf);
+        QCOMPARE(p.bands.at(1).gainDb, -3.1);
+        QCOMPARE(p.bands.at(2).type, EqBand::HighShelf);
+        QVERIFY(EqProfile::parseAutoEq(QStringLiteral("x"), QStringLiteral("x"), QStringLiteral("nothing")).id.isEmpty());
+        const EqProfile back = EqProfile::fromJson(p.toJson());
+        QCOMPARE(back.toJson(), p.toJson());
+        QCOMPARE(back.origin, QStringLiteral("autoeq"));
+        QCOMPARE(EqProfile::builtins().size(), 8);
+    }
+
+    void engineAppliesTheEqualiser()
+    {
+        Engine e;
+        EqProfile p;
+        p.preampDb = -12;
+        e.setEq(EqConfig::compile(p, true, 48000));
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        const Heard quiet = listen(e);
+        e.setEq(nullptr);
+        e.play({2, m_a, 1.0f, 0, 0, 0});
+        const Heard loud = listen(e);
+        QVERIFY2(qAbs(loud.peak / quiet.peak - 3.98f) < 0.1f, qPrintable(QString::number(loud.peak / quiet.peak)));
     }
 
     void positionFollowsWhatIsHeard()
@@ -319,6 +468,23 @@ private Q_SLOTS:
             QSKIP("no PipeWire session to play into");
         QVERIFY(finished.wait(4000));
         QVERIFY2(t.elapsed() > 900 && t.elapsed() < 3000, qPrintable(QString::number(t.elapsed())));
+        // the session manager tells which device this goes to
+        std::mutex lock;
+        AudioOutput::Device device;
+        e.output()->watchDevice([&](const AudioOutput::Device &d) {
+            std::lock_guard lk(lock);
+            device = d;
+        });
+        QTest::qWait(200);
+        {
+            std::lock_guard lk(lock);
+            if (device.key.empty())
+                qWarning("the default sink is not known (no session manager?)");
+            else
+                qInfo("output device: %s [%s]%s", device.label.c_str(), device.key.c_str(),
+                      device.external ? " external" : "");
+        }
+        e.output()->watchDevice(nullptr);
         QVERIFY(qAbs(e.positionMs() - 1000) < 20);
         // paused: nothing is pulled, the position stands still
         e.play({2, m_long, 1.0f, 0, 0, 0});

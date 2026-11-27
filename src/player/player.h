@@ -30,6 +30,7 @@ class Player : public QAbstractListModel
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY modeChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
     Q_PROPERTY(bool radio READ radio WRITE setRadio NOTIFY modeChanged)
     Q_PROPERTY(QString context READ context NOTIFY modeChanged)
     // what the seek bar draws: how much of the file is on the device, and its loudness profile
@@ -61,6 +62,8 @@ public:
     double volume() const { return m_volume; }
     void setVolume(double v);
     QString error() const { return m_error; }
+    double speed() const;
+    void setSpeed(double speed);   // 0.5 … 3, pitch kept; remembered
     // Radio switched on by hand: the queue is continued with similar music whatever it came from.
     bool radio() const { return m_radio; }
     void setRadio(bool on);
@@ -125,6 +128,7 @@ Q_SIGNALS:
     void modeChanged();
     void volumeChanged();
     void errorChanged();
+    void speedChanged();
     void seeked(qint64 ms);
     void sleepChanged();
     void fileChanged();
@@ -151,6 +155,7 @@ private:
     void beginTrack(qint64 atMs);
     void scheduleNext(bool force = false);
     int followingIndex(int from, bool manual) const;
+    qint64 crossfadeInto(const Song &next) const;
     int indexOfUid(quint64 uid) const;
     Engine::Track makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId);
     void onStarted(quint64 token);

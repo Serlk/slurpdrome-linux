@@ -24,6 +24,11 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
 - **Lyrics** (synced when the server has them, kept for offline), **sleep timer** with a fade-out, **ratings**,
   **genres**, **server playlist editing** (create, add, remove, rename, delete, save the queue), and on an
   artist's page the most played tracks and similar artists.
+- **Equaliser** — parametric, with built-in profiles, your own, and headphone corrections from the
+  [AutoEq](https://github.com/jaakkopasanen/AutoEq) catalogue; a profile can be bound to an output device and
+  is switched on with it. A limiter keeps boosts from clipping.
+- **Crossfade** between tracks (albums stay gapless) and **playback speed** ×0.5 … ×3 with the pitch kept.
+- Pauses when the headphones go away; keeps the device from suspending while music plays.
 - **A seek bar that knows the track** — how much of the file is on the device, and its loudness profile as a
   waveform once all of it is.
 - **Queue** — reorder, remove, play next, shuffle and un-shuffle, repeat; survives a restart with its position.
@@ -33,8 +38,8 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): equaliser + AutoEQ, crossfade, playback speed,
-CUE images, audiobooks, device-local playlists, DLNA / Chromecast.
+Not here yet (the Android version has them): CUE images, audiobooks, device-local playlists,
+DLNA / Chromecast, skipping silence.
 
 ## Build
 ```sh
@@ -59,6 +64,7 @@ it the UI is English only.
 | `~/.local/share/slurpdrome/library.db` | the catalogue, the queue, pending offline actions |
 | `~/.config/slurpdrome/sources.json` | servers and their login tokens (mode 0600; the password itself is never stored) |
 | `~/.config/slurpdrome/settings.ini` | preferences |
+| `~/.config/slurpdrome/equalizer.json` | equaliser profiles and which device uses which |
 | `~/.local/share/slurpdrome/downloads/` | downloaded tracks |
 | `~/.cache/slurpdrome/covers/`, `stream/` | cover art, the stream cache |
 

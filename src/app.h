@@ -12,6 +12,8 @@ class Downloads;
 class Mixes;
 class Lyrics;
 class Engine;
+class Equalizer;
+class SleepInhibitor;
 class Player;
 class Mpris;
 class QQmlApplicationEngine;
@@ -54,6 +56,7 @@ public:
     Downloads *downloads() const { return m_downloads; }
     Mixes *mixes() const { return m_mixes; }
     Lyrics *lyrics() const { return m_lyrics; }
+    Equalizer *equalizer() const { return m_equalizer; }
     StreamCache *cache() const { return m_cache.get(); }
 
     Q_INVOKABLE double cacheMegabytes() const;
@@ -89,6 +92,8 @@ private:
     Mixes *m_mixes = nullptr;
     Lyrics *m_lyrics = nullptr;
     Engine *m_engine = nullptr;
+    Equalizer *m_equalizer = nullptr;
+    SleepInhibitor *m_inhibitor = nullptr;
     Player *m_player = nullptr;
     Mpris *m_mpris = nullptr;
 };

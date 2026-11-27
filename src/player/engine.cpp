@@ -1,8 +1,10 @@
 #include "engine.h"
 #include "decoder.h"
+#include "tempo.h"
 #include <QLoggingCategory>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
 Q_LOGGING_CATEGORY(lcEngine, "slurpdrome.engine")
@@ -122,6 +124,23 @@ void Engine::stop()
 
 void Engine::setVolume(float volume) { m_volume.store(std::clamp(volume, 0.0f, 1.0f)); }
 
+void Engine::setSpeed(double speed)
+{
+    speed = std::clamp(speed, 0.5, 3.0);
+    if (std::abs(speed - m_speed.load()) < 0.005)
+        return;
+    m_speed.store(speed);
+    {
+        std::lock_guard lk(m_cmd);
+        m_speedCmd = speed;
+    }
+    // restart from where the listener is: the two seconds buffered at the old speed go
+    if (m_active.load())
+        seek(positionMs());
+    else
+        m_wake.notify_all();
+}
+
 qint64 Engine::positionMs() const { return m_positionMs.load(); }
 
 void Engine::resetRing()
@@ -130,6 +149,7 @@ void Engine::resetRing()
     m_markers.clear();
     m_audibleStart = 0;
     m_audibleBaseMs = 0;
+    m_audibleSpeed = 1.0;
     m_ended = true;
     m_audibleToken.store(0);
     m_audibleDurationMs.store(0);
@@ -205,6 +225,7 @@ int Engine::render(float *out, int frames)
                 m_audibleDurationMs.store(mk.durationMs);
                 m_audibleStart = m_read;
                 m_audibleBaseMs = mk.baseMs;
+                m_audibleSpeed = mk.speed;
                 m_ended = false;
             } else {
                 m_ended = true;
@@ -229,11 +250,13 @@ int Engine::render(float *out, int frames)
         done += int(n);
         m_buffering.store(false);
     }
+    m_eq.process(out, done, Decoder::Rate);
     if (volume != 1.0f)
         for (int i = 0; i < done * kCh; ++i)
             out[i] *= volume;
     if (done > 0)
-        m_positionMs.store(m_audibleBaseMs + (m_read - m_audibleStart) * 1000 / Decoder::Rate);
+        m_positionMs.store(m_audibleBaseMs
+                           + qint64(double(m_read - m_audibleStart) * 1000.0 / Decoder::Rate * m_audibleSpeed));
     return done;
 }
 
@@ -247,12 +270,32 @@ void Engine::run()
     bool curEof = false;      // the decoder is done; the ring still holds its tail
     bool endPushed = false;
     int gen = 0;              // the generation this iteration works under
-    std::vector<float> block(size_t(kBlock) * kCh);
+    std::vector<float> block(size_t(kBlock) * kCh), incoming(size_t(kBlock) * kCh);
 
+    // Between the decoder and the ring: what was decoded (and stretched) but did not fit yet.
+    std::vector<float> pending;
+    size_t pendingAt = 0;     // in samples
+    Tempo tempo;
+    double speed = 1.0;
+    bool drained = true;      // the tempo filter holds nothing of the current track
+
+    // Crossfade: the next file takes over as the current one, while the end of the old one
+    // (`tail`) is still decoded alongside and mixed into it.
+    std::unique_ptr<Decoder> tail;
+    float tailGain = 1.0f;
+    bool fading = false;
+    qint64 fadeDone = 0, fadeTotal = 0;
+    qint64 curPos = 0;        // frames of the current track decoded so far (from its beginning)
+    qint64 nextPos = 0;
+
+    auto clearPending = [&] {
+        pending.clear();
+        pendingAt = 0;
+    };
     // Marks the frame at which `t` becomes audible. Caller holds m_ring.
     auto pushStart = [&](const Track &t, qint64 baseMs, qint64 durationMs) {
         std::erase_if(m_markers, [](const Marker &m) { return m.kind == Marker::End; });
-        m_markers.push_back({m_write, Marker::Start, t.token, baseMs, durationMs});
+        m_markers.push_back({m_write, Marker::Start, t.token, baseMs, durationMs, speed});
         endPushed = false;
     };
     auto startTrack = [&](const Track &t, qint64 atMs) -> bool {
@@ -270,10 +313,41 @@ void Engine::run()
         cur = std::move(dec);
         curTrack = t;
         curEof = false;
+        curPos = atMs * Decoder::Rate / 1000;
         std::lock_guard lk(m_ring);
         if (current(gen))
             pushStart(t, atMs, cur->durationMs());
         return true;
+    };
+    // Opens the file that follows; false = not available (yet, or at all).
+    auto openNext = [&]() -> bool {
+        if (nextDec)
+            return true;
+        QString error;
+        nextDec = open(nextTrack, &error);
+        if (nextDec) {
+            nextPos = nextTrack.startMs * Decoder::Rate / 1000;
+            return true;
+        }
+        if (!m_abort.load()) {
+            qCWarning(lcEngine) << "cannot open next track" << nextTrack.token << error;
+            post({Event::Failed, nextTrack.token, error});
+            haveNext = false;
+        }
+        return false;
+    };
+    // The next file takes the place of the current one.
+    auto promote = [&] {
+        prevTrack = curTrack;
+        cur = std::move(nextDec);
+        curTrack = nextTrack;
+        curPos = nextPos;
+        haveNext = false;
+        curEof = false;
+    };
+    auto endFade = [&] {
+        tail.reset();
+        fading = false;
     };
 
     for (;;) {
@@ -281,12 +355,14 @@ void Engine::run()
         bool doPlay = false, doStop = false, gotNext = false;
         qint64 seekTo = -1;
         quint64 seekAudible = 0;
+        double wantSpeed;
         Track play;
         {
             std::lock_guard lk(m_cmd);
             if (m_quit)
                 return;
             gen = m_gen;   // written under m_cmd and m_ring, so reading under one of them is safe
+            wantSpeed = m_speedCmd;
             if (m_stop) {
                 doStop = true;
                 m_stop = false;
@@ -309,6 +385,13 @@ void Engine::run()
             if (doStop || doPlay)
                 m_abort.store(false);
         }
+        if (doStop || doPlay || seekTo >= 0 || wantSpeed != speed) {
+            // nothing decoded so far will be heard
+            speed = wantSpeed;
+            tempo.reset(speed);
+            drained = true;
+            clearPending();
+        }
         if (doStop || doPlay) {
             cur.reset();
             nextDec.reset();
@@ -318,6 +401,7 @@ void Engine::run()
             }
             curEof = false;
             endPushed = false;
+            endFade();
             prevTrack = Track();
             curTrack = Track();
         }
@@ -331,6 +415,7 @@ void Engine::run()
             seekTo = -1;
         }
         if (seekTo >= 0 && cur) {
+            endFade();   // into the incoming track: no blend; back into the old one: it starts over
             if (seekAudible != 0 && seekAudible == prevTrack.token && curTrack.token != seekAudible) {
                 // The decoder already ran ahead into the next file, but the listener was still
                 // in the previous one: go back to it, and keep the next one queued behind it.
@@ -344,6 +429,7 @@ void Engine::run()
                 }
             } else if (cur->seek(seekTo)) {
                 curEof = false;
+                curPos = seekTo * Decoder::Rate / 1000;
                 std::lock_guard lk(m_ring);
                 if (current(gen))
                     pushStart(curTrack, seekTo, cur->durationMs());
@@ -352,76 +438,113 @@ void Engine::run()
 
         // ---- work ----
         bool worked = false;
-        if (cur && !curEof) {
-            qint64 space;
-            {
-                std::lock_guard lk(m_ring);
-                space = m_capacity - (m_write - m_read);
+        if (pendingAt < pending.size()) {
+            std::lock_guard lk(m_ring);
+            if (!current(gen)) {
+                clearPending();   // the listener moved on while this was being decoded
+                continue;
             }
-            if (space >= kBlock) {
-                const int n = cur->read(block.data(), kBlock);
-                if (n > 0) {
-                    if (curTrack.gain != 1.0f)
-                        for (int i = 0; i < n * kCh; ++i)
-                            block[size_t(i)] *= curTrack.gain;
-                    std::lock_guard lk(m_ring);
-                    if (!current(gen))
-                        continue;   // the listener moved on while this block was being decoded
-                    const qint64 pos = m_write % m_capacity;
-                    const qint64 first = qMin<qint64>(n, m_capacity - pos);
-                    std::memcpy(m_buf.data() + size_t(pos) * kCh, block.data(), size_t(first) * kCh * sizeof(float));
-                    if (n > first)
-                        std::memcpy(m_buf.data(), block.data() + size_t(first) * kCh, size_t(n - first) * kCh * sizeof(float));
-                    m_write += n;
-                    worked = true;
-                } else if (m_abort.load()) {
-                    continue;   // interrupted by a new command
-                } else {
-                    if (n < 0)
-                        qCWarning(lcEngine) << "read error, track" << curTrack.token << "ends early";
-                    curEof = true;
-                    worked = true;
-                }
-            } else if (haveNext && !nextDec) {
-                // The ring is full: a good moment to open the next file, so that the join at
-                // the end of this one costs no network round-trip.
-                QString error;
-                nextDec = open(nextTrack, &error);
-                if (!nextDec && !m_abort.load()) {
-                    qCWarning(lcEngine) << "cannot open next track" << nextTrack.token << error;
-                    post({Event::Failed, nextTrack.token, error});
-                    haveNext = false;
-                }
+            const qint64 have = qint64(pending.size() - pendingAt) / kCh;
+            const qint64 n = qMin(have, m_capacity - (m_write - m_read));
+            if (n > 0) {
+                const qint64 pos = m_write % m_capacity;
+                const qint64 first = qMin(n, m_capacity - pos);
+                const float *src = pending.data() + pendingAt;
+                std::memcpy(m_buf.data() + size_t(pos) * kCh, src, size_t(first) * kCh * sizeof(float));
+                if (n > first)
+                    std::memcpy(m_buf.data(), src + size_t(first) * kCh, size_t(n - first) * kCh * sizeof(float));
+                m_write += n;
+                pendingAt += size_t(n) * kCh;
                 worked = true;
             }
+            if (pendingAt >= pending.size())
+                clearPending();
         }
-        if (cur && curEof) {
-            if (haveNext) {
-                if (!nextDec) {
-                    QString error;
-                    nextDec = open(nextTrack, &error);
-                    if (!nextDec) {
-                        if (m_abort.load())
-                            continue;
-                        qCWarning(lcEngine) << "cannot open next track" << nextTrack.token << error;
-                        post({Event::Failed, nextTrack.token, error});
-                        haveNext = false;
-                        continue;
+        if (pendingAt < pending.size()) {
+            // The ring is full: a good moment to open the next file, so that the join at the
+            // end of this one costs no network round-trip.
+            if (cur && !curEof && haveNext && !nextDec) {
+                openNext();
+                worked = true;
+            }
+        } else if (cur && !curEof) {
+            int want = kBlock;
+            if (!fading && haveNext && nextTrack.fadeMs > 0 && cur->durationMs() > 0) {
+                const qint64 fade = nextTrack.fadeMs * Decoder::Rate / 1000;
+                const qint64 left = cur->durationMs() * Decoder::Rate / 1000 - curPos;
+                if (left > fade) {
+                    want = int(qMin<qint64>(want, left - fade));   // stop exactly where the blend begins
+                } else if (left > Decoder::Rate * 2 / 5 && openNext()) {
+                    tail = std::move(cur);
+                    tailGain = curTrack.gain;
+                    fading = true;
+                    fadeDone = 0;
+                    fadeTotal = left;
+                    promote();
+                    // the incoming track is "what plays" from the first moment it is heard
+                    std::lock_guard lk(m_ring);
+                    if (current(gen))
+                        pushStart(curTrack, curTrack.startMs, cur->durationMs());
+                }
+            }
+            int n = cur->read(block.data(), want);
+            if (n <= 0 && m_abort.load())
+                continue;   // interrupted by a new command
+            if (n < 0)
+                qCWarning(lcEngine) << "read error, track" << curTrack.token << "ends early";
+            const bool incomingEnded = n <= 0;
+            if (n > 0) {
+                curPos += n;
+                if (curTrack.gain != 1.0f)
+                    for (int i = 0; i < n * kCh; ++i)
+                        block[size_t(i)] *= curTrack.gain;
+            }
+            if (fading) {
+                // equal-power curves keep the loudness steady through the overlap
+                const int frames = n > 0 ? n : kBlock;
+                const int m = qMax(0, tail->read(incoming.data(), frames));
+                if (m == 0 && m_abort.load())
+                    continue;
+                for (int f = 0; f < frames; ++f) {
+                    const double t = qMin(1.0, double(fadeDone + f) / double(fadeTotal));
+                    const float in = f < n ? float(std::sin(t * M_PI / 2)) : 0.0f;
+                    const float out = f < m ? tailGain * float(std::cos(t * M_PI / 2)) : 0.0f;
+                    for (int c = 0; c < kCh; ++c) {
+                        const size_t i = size_t(f) * kCh + size_t(c);
+                        block[i] = (f < n ? block[i] * in : 0.0f) + (f < m ? incoming[i] * out : 0.0f);
                     }
                 }
-                prevTrack = curTrack;
-                cur = std::move(nextDec);
-                curTrack = nextTrack;
-                haveNext = false;
-                curEof = false;
+                fadeDone += frames;
+                if (m <= 0 || fadeDone >= fadeTotal)
+                    endFade();
+                if (n <= 0)
+                    n = fading ? frames : m;   // a track shorter than the blend: the old one goes on alone
+            }
+            if (n > 0) {
+                tempo.process(block.data(), n, &pending);
+                drained = !tempo.active();
+            }
+            if (incomingEnded && !fading)
+                curEof = true;
+            worked = true;
+        } else if (cur && curEof) {
+            if (haveNext) {
+                if (!openNext())
+                    continue;   // reported; the end of the queue is handled on the next round
+                promote();
                 std::lock_guard lk(m_ring);
                 if (current(gen))
                     pushStart(curTrack, curTrack.startMs, cur->durationMs());
                 worked = true;
+            } else if (!drained) {
+                tempo.finish(&pending);   // the last fraction of a second still inside the filter
+                tempo.reset(speed);
+                drained = true;
+                worked = true;
             } else if (!endPushed) {
                 std::lock_guard lk(m_ring);
                 if (current(gen)) {
-                    m_markers.push_back({m_write, Marker::End, curTrack.token, 0, 0});
+                    m_markers.push_back({m_write, Marker::End, curTrack.token, 0, 0, speed});
                     endPushed = true;
                 }
                 worked = true;
@@ -432,8 +555,9 @@ void Engine::run()
 
         // ---- wait: for a command, or for the reader to make room ----
         std::unique_lock lk(m_cmd);
-        const bool decoding = cur && !curEof && !m_paused.load();
-        m_wake.wait_for(lk, std::chrono::milliseconds(decoding ? 30 : 500),
-                        [&] { return m_quit || m_stop || m_hasPlay || m_hasNext || m_seekCmd >= 0; });
+        const bool decoding = cur && (!curEof || pendingAt < pending.size()) && !m_paused.load();
+        m_wake.wait_for(lk, std::chrono::milliseconds(decoding ? 30 : 500), [&] {
+            return m_quit || m_stop || m_hasPlay || m_hasNext || m_seekCmd >= 0 || m_speedCmd != speed;
+        });
     }
 }

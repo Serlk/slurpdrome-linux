@@ -12,6 +12,7 @@
 #include "data/sync.h"
 #include "fakeserver.h"
 #include "player/engine.h"
+#include "player/equalizer.h"
 #include "player/output.h"
 #include "player/player.h"
 #include "settings.h"
@@ -71,6 +72,17 @@ class UiTest : public QObject
         if (e.hasError())
             qWarning() << "js error:" << e.error().toString();
         return v;
+    }
+    // By object name through the visual tree (delegates of a Repeater are no QObject children).
+    static QQuickItem *findItem(QQuickItem *root, const QString &name)
+    {
+        if (root->objectName() == name)
+            return root;
+        const auto children = root->childItems();
+        for (QQuickItem *c : children)
+            if (QQuickItem *hit = findItem(c, name))
+                return hit;
+        return nullptr;
     }
     void shot(const QString &name)
     {
@@ -479,6 +491,103 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!m_app->mixes()->loading() && !m_app->mixes()->list().isEmpty(), 20000);
         shot(QStringLiteral("14-home-light"));
         m_app->settings()->setTheme(0);
+    }
+
+    void equaliserSpeedAndDevices()
+    {
+        Equalizer *eq = m_app->equalizer();
+        Player *p = m_app->player();
+        auto press = [&](const char *name) {
+            auto *item = findItem(m_win->contentItem(), QLatin1String(name));
+            QVERIFY2(item, name);
+            item->forceActiveFocus();
+            QTest::qWait(50);
+            QTest::keyClick(m_win, Qt::Key_Return);
+        };
+        QVERIFY(!eq->enabled());
+        QCOMPARE(eq->activeId(), QStringLiteral("flat"));
+        js(QStringLiteral("openEqualizer()"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        QTest::qWait(400);
+        press("eqSwitch");
+        QTRY_VERIFY(eq->enabled());
+        press("eqProfile-rock");
+        QTRY_COMPARE(eq->activeId(), QStringLiteral("rock"));
+        shot(QStringLiteral("32-equaliser"));
+
+        // moving a band of a built-in profile and saving makes a personal copy
+        auto *band = findItem(m_win->contentItem(), QStringLiteral("eqBand0"));
+        QVERIFY(band);
+        band->forceActiveFocus();
+        QTest::keyClick(m_win, Qt::Key_Left);
+        QTest::keyClick(m_win, Qt::Key_Left);
+        QTRY_VERIFY(js(QStringLiteral("stack.currentItem.dirty")).toBool());
+        QCOMPARE(js(QStringLiteral("stack.currentItem.draft.bands[0].gainDb")).toDouble(), 3.0);
+        QCOMPARE(eq->activeId(), QStringLiteral("rock"));        // nothing saved yet
+        press("eqSave");
+        QTRY_VERIFY(eq->activeId().startsWith(QLatin1String("custom:")));
+        const QString mine = eq->activeId();
+        QCOMPARE(eq->activeName(), QStringLiteral("Rock (mine)"));
+        QCOMPARE(eq->activeProfile().bands.first().gainDb, 3.0);
+        QCOMPARE(eq->profiles().size(), 9);
+        QVERIFY(!js(QStringLiteral("stack.currentItem.dirty")).toBool());
+
+        // headphones get a profile of their own; the speaker keeps another one
+        eq->setDevice(QStringLiteral("bt:Cans"), QStringLiteral("Cans"), true);
+        QTest::qWait(100);
+        press("eqBind");
+        QTRY_VERIFY(eq->deviceBound());
+        shot(QStringLiteral("33-equaliser-device"));
+        p->jumpTo(0);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 100; }));
+        eq->setDevice(QStringLiteral("sink:speaker"), QStringLiteral("Speaker"), false);
+        QTRY_VERIFY(!p->playing());                               // the headphones went away
+        QVERIFY(!eq->deviceBound());
+        eq->select(QStringLiteral("flat"));
+        QCOMPARE(eq->activeId(), QStringLiteral("flat"));
+        eq->setDevice(QStringLiteral("bt:Cans"), QStringLiteral("Cans"), true);
+        QCOMPARE(eq->activeId(), mine);
+        eq->setDevice(QStringLiteral("sink:speaker"), QStringLiteral("Speaker"), false);
+        QCOMPARE(eq->activeId(), QStringLiteral("flat"));
+
+        // what was set up survives a restart of the equaliser
+        {
+            Equalizer again(m_app->engine(), m_dir.path() + QStringLiteral("/config/equalizer.json"), m_dir.path());
+            QVERIFY(again.enabled());
+            QCOMPARE(again.profiles().size(), 9);
+            again.setDevice(QStringLiteral("bt:Cans"), QStringLiteral("Cans"), true);
+            QCOMPARE(again.activeId(), mine);
+        }
+        eq->remove(mine);
+        QCOMPARE(eq->profiles().size(), 8);
+        eq->setEnabled(false);
+        eq->endPreview();
+
+        const auto index = Equalizer::parseIndex(QStringLiteral(
+            "# Index\n- [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990 on GRAS 45BC\n"
+            "- [AKG K240](./Rtings/over-ear/AKG%20K240) by Rtings\nnot an entry\n"));
+        QCOMPARE(index.size(), 2);
+        QCOMPARE(index.at(0).name, QStringLiteral("Sennheiser HD 600"));
+        QCOMPARE(index.at(0).path, QStringLiteral("oratory1990/over-ear/Sennheiser%20HD%20600"));
+        QCOMPARE(index.at(1).source, QStringLiteral("Rtings"));
+        js(QStringLiteral("back()"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+
+        // speed: chosen from the player's menu, kept between launches
+        js(QStringLiteral("showSpeedOptions()"));
+        shot(QStringLiteral("34-speed"));
+        js(QStringLiteral("back()"));
+        js(QStringLiteral("player.speed = 1.5"));
+        QCOMPARE(m_app->engine()->speed(), 1.5);
+        QCOMPARE(m_app->settings()->playbackSpeed(), 1.5);
+        p->jumpTo(0);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 300; }));
+        js(QStringLiteral("playerSheet.open()"));
+        shot(QStringLiteral("35-player-speed"));
+        js(QStringLiteral("playerSheet.close()"));
+        js(QStringLiteral("player.speed = 1"));
+        QCOMPARE(m_app->settings()->playbackSpeed(), 1.0);
+        p->pause();
     }
 
     void queueSurvivesARestart()

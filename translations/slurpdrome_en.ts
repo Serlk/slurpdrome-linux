@@ -4,6 +4,7 @@
 <context>
     <name>ActionSheet</name>
     <message numerus="yes">
+        <location filename="../qml/ActionSheet.qml" line="103" />
         <source>%n star(s)</source>
         <translation>
             <numerusform>%n star</numerusform><numerusform>%n stars</numerusform></translation>
@@ -12,6 +13,7 @@
 <context>
     <name>AlbumPage</name>
     <message numerus="yes">
+        <location filename="../qml/AlbumPage.qml" line="76" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -20,6 +22,7 @@
 <context>
     <name>ArtistPage</name>
     <message numerus="yes">
+        <location filename="../qml/ArtistPage.qml" line="25" />
         <source>%n album(s)</source>
         <translation>
             <numerusform>%n album</numerusform><numerusform>%n albums</numerusform></translation>
@@ -28,14 +31,31 @@
 <context>
     <name>CardGrid</name>
     <message numerus="yes">
+        <location filename="../qml/CardGrid.qml" line="25" />
         <source>%n album(s)</source>
         <translation>
             <numerusform>%n album</numerusform><numerusform>%n albums</numerusform></translation>
     </message>
 </context>
 <context>
+    <name>EqualizerPage</name>
+    <message numerus="yes">
+        <location filename="../qml/EqualizerPage.qml" line="236" />
+        <source>%n profile(s) from AutoEq</source>
+        <translation>
+            <numerusform>%n profile from AutoEq</numerusform><numerusform>%n profiles from AutoEq</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/EqualizerPage.qml" line="287" />
+        <source>A measured correction with %n filter(s); it rarely needs touching</source>
+        <translation>
+            <numerusform>A measured correction with %n filter; it rarely needs touching</numerusform><numerusform>A measured correction with %n filters; it rarely needs touching</numerusform></translation>
+    </message>
+</context>
+<context>
     <name>GenrePage</name>
     <message numerus="yes">
+        <location filename="../qml/GenrePage.qml" line="15" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -44,6 +64,7 @@
 <context>
     <name>HomePage</name>
     <message numerus="yes">
+        <location filename="../qml/HomePage.qml" line="18" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -52,36 +73,47 @@
 <context>
     <name>LibraryPage</name>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="16" />
         <source>%n album(s)</source>
         <translation>
             <numerusform>%n album</numerusform><numerusform>%n albums</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="16" />
         <source>%n artist(s)</source>
         <translation>
             <numerusform>%n artist</numerusform><numerusform>%n artists</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="17" />
+        <location filename="../qml/LibraryPage.qml" line="17" />
+        <location filename="../qml/LibraryPage.qml" line="21" />
+        <location filename="../qml/LibraryPage.qml" line="144" />
+        <location filename="../qml/LibraryPage.qml" line="179" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="18" />
         <source>%n playlist(s)</source>
         <translation>
             <numerusform>%n playlist</numerusform><numerusform>%n playlists</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="18" />
         <source>%n genre(s)</source>
         <translation>
             <numerusform>%n genre</numerusform><numerusform>%n genres</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="19" />
         <source>%n waiting for Wi-Fi</source>
         <translation>
             <numerusform>%n waiting for Wi-Fi</numerusform><numerusform>%n waiting for Wi-Fi</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/LibraryPage.qml" line="20" />
         <source>%n downloading</source>
         <translation>
             <numerusform>%n downloading</numerusform><numerusform>%n downloading</numerusform></translation>
@@ -90,11 +122,14 @@
 <context>
     <name>Main</name>
     <message numerus="yes">
+        <location filename="../qml/Main.qml" line="64" />
+        <location filename="../qml/Main.qml" line="206" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/Main.qml" line="72" />
         <source>In %n minute(s)</source>
         <translation>
             <numerusform>In %n minute</numerusform><numerusform>In %n minutes</numerusform></translation>
@@ -103,6 +138,7 @@
 <context>
     <name>MixPage</name>
     <message numerus="yes">
+        <location filename="../qml/MixPage.qml" line="82" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -111,6 +147,7 @@
 <context>
     <name>PlayerSheet</name>
     <message numerus="yes">
+        <location filename="../qml/PlayerSheet.qml" line="753" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -119,6 +156,7 @@
 <context>
     <name>PlaylistPage</name>
     <message numerus="yes">
+        <location filename="../qml/PlaylistPage.qml" line="24" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -127,26 +165,32 @@
 <context>
     <name>SettingsPage</name>
     <message numerus="yes">
+        <location filename="../qml/SettingsPage.qml" line="208" />
         <source>%n track(s) waiting for Wi-Fi</source>
         <translation>
             <numerusform>%n track waiting for Wi-Fi</numerusform><numerusform>%n tracks waiting for Wi-Fi</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/SettingsPage.qml" line="234" />
         <source>%n track(s) downloaded</source>
         <translation>
             <numerusform>%n track downloaded</numerusform><numerusform>%n tracks downloaded</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/SettingsPage.qml" line="235" />
         <source>%n in the queue</source>
         <translation>
             <numerusform>%n in the queue</numerusform><numerusform>%n in the queue</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/SettingsPage.qml" line="316" />
+        <location filename="../qml/SettingsPage.qml" line="347" />
         <source>%n second(s)</source>
         <translation>
             <numerusform>%n second</numerusform><numerusform>%n seconds</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/SettingsPage.qml" line="374" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -155,11 +199,13 @@
 <context>
     <name>SmartEditorPage</name>
     <message numerus="yes">
+        <location filename="../qml/SmartEditorPage.qml" line="80" />
         <source>%n track(s) match</source>
         <translation>
             <numerusform>%n track match</numerusform><numerusform>%n tracks match</numerusform></translation>
     </message>
     <message numerus="yes">
+        <location filename="../qml/SmartEditorPage.qml" line="215" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -168,6 +214,7 @@
 <context>
     <name>SmartPlaylistPage</name>
     <message numerus="yes">
+        <location filename="../qml/SmartPlaylistPage.qml" line="24" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>

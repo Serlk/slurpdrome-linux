@@ -49,6 +49,7 @@ Player::Player(Engine *engine, SourceStore *sources, Settings *settings, Library
     m_repeat = settings->repeat();
     m_volume = settings->volume();
     engine->setVolume(float(m_volume));
+    engine->setSpeed(settings->playbackSpeed());
     restore();
 }
 
@@ -300,6 +301,34 @@ int Player::followingIndex(int from, bool manual) const
     return -1;
 }
 
+// How long the current track and `next` overlap; 0 = joined gaplessly.
+qint64 Player::crossfadeInto(const Song &next) const
+{
+    const qint64 window = qint64(m_settings->crossfadeSec()) * 1000;
+    if (window <= 0 || m_repeat == RepeatOne || m_sleepAtEnd || !hasCurrent())
+        return 0;
+    const Song &cur = m_items.at(m_index).song;
+    // albums meant to flow (live, concept, DJ mixes) stay gapless
+    if (!cur.albumId.isEmpty() && cur.albumId == next.albumId)
+        return 0;
+    const qint64 shortest = window * 2 + 10000;
+    if (qint64(cur.duration) * 1000 < shortest || qint64(next.duration) * 1000 < shortest)
+        return 0;
+    return window;
+}
+
+double Player::speed() const { return m_engine->speed(); }
+
+void Player::setSpeed(double speed)
+{
+    speed = qBound(0.5, qRound(speed * 20) / 20.0, 3.0);
+    if (qFuzzyCompare(speed, m_engine->speed()))
+        return;
+    m_engine->setSpeed(speed);
+    m_settings->setPlaybackSpeed(speed);
+    Q_EMIT speedChanged();
+}
+
 void Player::scheduleNext(bool force)
 {
     if (!m_loaded)
@@ -317,11 +346,12 @@ void Player::scheduleNext(bool force)
             return;   // already lined up
         QString copy;
         const quint64 token = ++m_token;
-        const Engine::Track t = makeTrack(item.song, token, 0, &copy);
+        Engine::Track t = makeTrack(item.song, token, 0, &copy);
         if (t.token == 0) {
             m_skip.insert(item.uid);
             continue;
         }
+        t.fadeMs = crossfadeInto(item.song);
         m_handoffs.insert(token, {item.uid, copy, t.fetch ? QString() : (t.url.startsWith(QLatin1String("http")) ? QString() : t.url), t.fetch});
         m_nextToken = token;
         m_nextUid = item.uid;

@@ -275,6 +275,71 @@ FocusScope {
                 index: settings.autoplay ? 1 : 0
                 onPicked: (i) => settings.autoplay = i === 1
             }
+            Item {
+                id: eqRow
+                objectName: "equalizerRow"
+                width: body.width
+                height: 64
+                activeFocusOnTab: true
+                Keys.onDownPressed: nextItemInFocusChain(true).forceActiveFocus()
+                Keys.onUpPressed: nextItemInFocusChain(false).forceActiveFocus()
+                Keys.onReturnPressed: win.openEqualizer()
+                Keys.onEnterPressed: win.openEqualizer()
+                Rectangle {
+                    anchors { fill: parent; leftMargin: 6; rightMargin: 6; topMargin: 1; bottomMargin: 1 }
+                    radius: Theme.radius
+                    color: eqRow.activeFocus ? Theme.surfaceHigh : "transparent"
+                    border.width: eqRow.activeFocus ? 2 : 0
+                    border.color: Theme.accent
+                }
+                Column {
+                    anchors { left: parent.left; leftMargin: Theme.pad; right: eqValue.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    Text { width: parent.width; text: qsTr("Equaliser"); color: Theme.text; font.pixelSize: Theme.body; elide: Text.ElideRight }
+                    Text { width: parent.width; text: qsTr("Profiles, headphone corrections (AutoEq), per output device"); color: Theme.textDim; font.pixelSize: Theme.small + 1; elide: Text.ElideRight }
+                }
+                Text {
+                    id: eqValue
+                    anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                    text: equalizer.enabled ? equalizer.activeName : qsTr("Off")
+                    color: Theme.accent
+                    font.pixelSize: Theme.body
+                    font.weight: Font.Medium
+                }
+                TapHandler { onTapped: win.openEqualizer() }
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Crossfade")
+                hint: qsTr("Tracks blend into each other; albums stay gapless")
+                property var seconds: [0, 2, 4, 6, 8, 10, 12]
+                names: seconds.map((s) => s === 0 ? qsTr("Off") : qsTr("%n second(s)", "", s))
+                index: Math.max(0, seconds.indexOf(settings.crossfadeSec))
+                onPicked: (i) => settings.crossfadeSec = seconds[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Playback speed")
+                property var speeds: [0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+                names: speeds.map((s) => "×" + s)
+                index: { var best = 2; for (var i = 0; i < speeds.length; ++i) if (Math.abs(speeds[i] - player.speed) < 0.01) best = i; return best }
+                onPicked: (i) => player.speed = speeds[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Pause when headphones disconnect")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.pauseOnDisconnect ? 1 : 0
+                onPicked: (i) => settings.pauseOnDisconnect = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Keep the device awake while playing")
+                hint: qsTr("Music does not stop when the device would go to sleep")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.keepAwake ? 1 : 0
+                onPicked: (i) => settings.keepAwake = i === 1
+            }
             Choice {
                 width: body.width
                 label: qsTr("Seek step")

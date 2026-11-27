@@ -298,6 +298,23 @@ FocusScope {
                 Row {
                     id: headerActions
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    Rectangle {   // a speed other than normal; a tap opens the choice
+                        visible: Math.abs(player.speed - 1) > 0.01
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: speedText.implicitWidth + 20
+                        height: 30
+                        radius: 15
+                        color: Theme.accentSoft
+                        Text {
+                            id: speedText
+                            anchors.centerIn: parent
+                            text: "×" + player.speed
+                            color: Theme.accent
+                            font.pixelSize: Theme.small
+                            font.family: Theme.mono
+                        }
+                        TapHandler { onTapped: win.showSpeedOptions() }
+                    }
                     Rectangle {   // the sleep timer, while it runs; a tap opens its options
                         visible: player.sleepRemaining > 0 || player.sleepAtEndOfTrack
                         anchors.verticalCenter: parent.verticalCenter

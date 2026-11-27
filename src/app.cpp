@@ -9,11 +9,15 @@
 #include "data/offline.h"
 #include "data/sync.h"
 #include "player/engine.h"
+#include "player/equalizer.h"
+#include "player/output.h"
+#include "sys/inhibit.h"
 #include "player/mpris.h"
 #include "player/player.h"
 #include "player/waveform.h"
 #include "settings.h"
 #include <QCoreApplication>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QStandardPaths>
@@ -51,7 +55,9 @@ App::App(const Paths &paths, std::unique_ptr<AudioOutput> output, QObject *paren
         m_cache->trim();
     });
     m_downloads = new Downloads(m_sources, m_settings, m_cache.get(), paths.data + QStringLiteral("/downloads"), this);
+    const bool realOutput = output != nullptr;
     m_engine = new Engine(std::move(output), this);
+    m_equalizer = new Equalizer(m_engine, paths.config + QStringLiteral("/equalizer.json"), paths.cache, this);
     m_player = new Player(m_engine, m_sources, m_settings, m_library, m_cache.get(), this);
     m_mixes = new Mixes(m_sources, m_settings, m_player, this);
     m_lyrics = new Lyrics(m_sources, m_player, this);
@@ -66,6 +72,27 @@ App::App(const Paths &paths, std::unique_ptr<AudioOutput> output, QObject *paren
     });
     connect(m_downloads, &Downloads::songChanged, m_library, &Library::downloadChanged);
     connect(m_mpris, &Mpris::raiseRequested, this, &App::raiseRequested);
+
+    // the output device: equaliser profiles follow it, and music does not go on through the
+    // speaker when the headphones are gone
+    if (AudioOutput *out = m_engine->output())
+        out->watchDevice([eq = QPointer<Equalizer>(m_equalizer)](const AudioOutput::Device &d) {
+            const QString key = QString::fromStdString(d.key), label = QString::fromStdString(d.label);
+            QMetaObject::invokeMethod(qApp, [eq, key, label, external = d.external] {
+                if (eq)
+                    eq->setDevice(key, label, external);
+            }, Qt::QueuedConnection);
+        });
+    connect(m_equalizer, &Equalizer::deviceLost, this, [this] {
+        if (m_settings->pauseOnDisconnect() && m_player->playing())
+            m_player->pause();
+    });
+    if (realOutput) {
+        m_inhibitor = new SleepInhibitor(this);
+        auto update = [this] { m_inhibitor->setActive(m_player->playing() && m_settings->keepAwake()); };
+        connect(m_player, &Player::playingChanged, this, update);
+        connect(m_settings, &Settings::changed, this, update);
+    }
     connect(m_mpris, &Mpris::quitRequested, qApp, &QCoreApplication::quit, Qt::QueuedConnection);
 }
 
@@ -94,6 +121,7 @@ void App::expose(QQmlApplicationEngine *engine)
     ctx->setContextProperty(QStringLiteral("downloads"), m_downloads);
     ctx->setContextProperty(QStringLiteral("mixes"), m_mixes);
     ctx->setContextProperty(QStringLiteral("lyrics"), m_lyrics);
+    ctx->setContextProperty(QStringLiteral("equalizer"), m_equalizer);
     engine->addImageProvider(QStringLiteral("cover"), new CoverProvider(m_covers.get()));
 }
 

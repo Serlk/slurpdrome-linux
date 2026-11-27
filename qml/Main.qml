@@ -81,6 +81,9 @@ ApplicationWindow {
         var c = player.current
         var list = [
             { icon: "moon", text: qsTr("Sleep timer"), run: () => showSleepOptions() },
+            { icon: "next", text: qsTr("Playback speed: ×%1").arg(player.speed), run: () => showSpeedOptions() },
+            { icon: "settings", text: equalizer.enabled ? qsTr("Equaliser: %1").arg(equalizer.activeName) : qsTr("Equaliser"),
+              run: () => openEqualizer() },
             { icon: "playlistAdd", text: qsTr("Add to a playlist"), run: () => choosePlaylist([c.id]) },
             { icon: "list", text: qsTr("Save the queue as a playlist"),
               run: () => ask(qsTr("Save the queue"), qsTr("Name"), "", (name) => library.createPlaylist(name, player.queueIds())) },
@@ -102,6 +105,15 @@ ApplicationWindow {
     function openSmartPlaylist(id) { playerSheet.close(); stack.push(smartPage, { playlistId: id }) }
     function openSmartEditor(id) { playerSheet.close(); stack.push(smartEditor, { playlistId: id || "" }) }
     function showHelp() { helpSheet.open() }
+    function openEqualizer() { playerSheet.close(); stack.push(equalizerPage) }
+    function showSpeedOptions() {
+        var speeds = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+        var list = []
+        for (var i = 0; i < speeds.length; ++i)
+            list.push({ icon: Math.abs(player.speed - speeds[i]) < 0.01 ? "check" : "play", text: "×" + speeds[i],
+                        run: ((v) => () => player.speed = v)(speeds[i]) })
+        actionSheet.open(qsTr("Playback speed"), qsTr("The pitch stays the same"), list)
+    }
     function back() {
         if (prompt.shown) prompt.close()
         else if (actionSheet.shown) actionSheet.close()
@@ -223,6 +235,7 @@ ApplicationWindow {
     Component { id: genrePage; GenrePage { } }
     Component { id: smartPage; SmartPlaylistPage { } }
     Component { id: smartEditor; SmartEditorPage { } }
+    Component { id: equalizerPage; EqualizerPage { } }
 
     StackView {
         id: stack

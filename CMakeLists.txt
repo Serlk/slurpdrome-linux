@@ -9,7 +9,7 @@ endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Sql DBus)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample)
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample libavfilter)
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -32,6 +32,10 @@ add_library(slurp-core STATIC
     src/data/localscan.cpp src/data/localscan.h
     src/player/decoder.cpp src/player/decoder.h
     src/player/engine.cpp src/player/engine.h
+    src/player/eq.cpp src/player/eq.h
+    src/player/equalizer.cpp src/player/equalizer.h
+    src/sys/inhibit.cpp src/sys/inhibit.h
+    src/player/tempo.cpp src/player/tempo.h
     src/player/waveform.cpp src/player/waveform.h
     src/player/output.cpp src/player/output.h
     src/player/player.cpp src/player/player.h

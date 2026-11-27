@@ -29,6 +29,10 @@ public:                                                                         
     SLURP_SETTING(bool, autoDownloadFavorites, setAutoDownloadFavorites, "offline/autoFavorites", false)
     SLURP_SETTING(bool, offlineMode, setOfflineMode, "offline/mode", false)
     SLURP_SETTING(bool, autoplay, setAutoplay, "player/autoplay", true)               // radio after the queue ends
+    SLURP_SETTING(int, crossfadeSec, setCrossfadeSec, "player/crossfadeSec", 0)        // 0 = gapless
+    SLURP_SETTING(double, playbackSpeed, setPlaybackSpeed, "player/speed", 1.0)
+    SLURP_SETTING(bool, pauseOnDisconnect, setPauseOnDisconnect, "player/pauseOnDisconnect", true)
+    SLURP_SETTING(bool, keepAwake, setKeepAwake, "player/keepAwake", true)             // no suspend while playing
     SLURP_SETTING(int, mixDiscovery, setMixDiscovery, "mix/discovery", 30)            // % of unheard tracks in "My Mix"
     SLURP_SETTING(int, mixExcludeRecentHours, setMixExcludeRecentHours, "mix/excludeRecentHours", 48)
     SLURP_SETTING(int, mixSize, setMixSize, "mix/size", 50)
