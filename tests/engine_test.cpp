@@ -212,6 +212,40 @@ private Q_SLOTS:
         QVERIFY2(qAbs(e.positionMs() - 1000) < 40, qPrintable(QString::number(e.positionMs())));
     }
 
+    void silenceInsideATrackIsPassedOver()
+    {
+        // one second of tone, three of silence, one of tone
+        const QString file = m_dir.filePath(QStringLiteral("gap.flac"));
+        if (QProcess::execute(QStringLiteral("ffmpeg"), {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                QStringLiteral("lavfi"), QStringLiteral("-i"),
+                QStringLiteral("aevalsrc='if(lt(t,1)+gt(t,4),0.3*sin(2*PI*440*t),0)':d=5:s=44100"), QStringLiteral("-y"), file}) != 0)
+            QSKIP("ffmpeg could not make the test file");
+        Engine e;
+        e.play({1, file, 1.0f, 0, 0, 0});
+        const Heard whole = listen(e);
+        QVERIFY2(qAbs(whole.frames - 48000 * 5) < 256, qPrintable(QString::number(whole.frames)));
+
+        e.setSkipSilence(true);
+        e.play({2, file, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 48000 * 3 / 2);   // 1.5 s of listening: already in the second tone
+        QVERIFY2(e.positionMs() > 4000 && e.positionMs() < 4600, qPrintable(QString::number(e.positionMs())));
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, (QList<quint64>{2}));   // one track all along
+        // the two tones and a tenth of a second on either side of the pause
+        QVERIFY2(qAbs(h.frames - 48000 * 22 / 10) < 2400, qPrintable(QString::number(h.frames)));
+        QVERIFY2(qAbs(e.positionMs() - 5000) < 60, qPrintable(QString::number(e.positionMs())));
+
+        // a seek into the pause lands on what follows it
+        e.play({3, file, 1.0f, 0, 0, 0});
+        listen(e, 4800);
+        e.seek(2000);
+        const Heard rest = listen(e);
+        QVERIFY(rest.finished);
+        QVERIFY2(rest.frames < 48000 * 14 / 10, qPrintable(QString::number(rest.frames)));
+        e.setSkipSilence(false);
+    }
+
     void equaliserShapesTheSound()
     {
         auto rms = [](const std::vector<float> &v) {

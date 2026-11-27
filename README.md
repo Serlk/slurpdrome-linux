@@ -28,6 +28,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) catalogue; a profile can be bound to an output device and
   is switched on with it. A limiter keeps boosts from clipping.
 - **Crossfade** between tracks (albums stay gapless) and **playback speed** ×0.5 … ×3 with the pitch kept.
+  Silence inside a track can be skipped.
 - Pauses when the headphones go away; keeps the device from suspending while music plays.
 - **Album images** — a long FLAC with an embedded cue sheet (or, for local files, a `.cue` next to it) becomes
   an album of separate tracks; the file is read once and never shown as one hour-long song.
@@ -47,7 +48,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): Chromecast, skipping silence.
+Not here (the Android version has it): Chromecast.
 
 ## Build
 ```sh

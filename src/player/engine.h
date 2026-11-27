@@ -38,6 +38,9 @@ public:
     // 0.5 … 3, pitch kept. Takes effect at once (what was buffered at the old speed is dropped).
     void setSpeed(double speed) override;
     double speed() const override { return m_speed.load(); }
+    // Long stretches of silence inside a track are passed over (a moment of each is kept).
+    void setSkipSilence(bool on) { m_skipSilence.store(on); }
+    bool skipSilence() const { return m_skipSilence.load(); }
     // The equaliser in effect; null switches it off. Heard immediately.
     void setEq(EqConfig *config) { m_eq.set(config); }
     AudioOutput *output() const { return m_output.get(); }
@@ -111,5 +114,6 @@ private:
     std::atomic<bool> m_buffering{false};
     std::atomic<float> m_volume{1.0f};
     std::atomic<double> m_speed{1.0};
+    std::atomic<bool> m_skipSilence{false};
     EqProcessor m_eq;                    // runs in render()
 };

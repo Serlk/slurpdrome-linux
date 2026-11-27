@@ -327,6 +327,14 @@ FocusScope {
             }
             Choice {
                 width: body.width
+                label: qsTr("Skip silence")
+                hint: qsTr("Pauses inside a track are passed over")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.skipSilence ? 1 : 0
+                onPicked: (i) => settings.skipSilence = i === 1
+            }
+            Choice {
+                width: body.width
                 label: qsTr("Pause when headphones disconnect")
                 names: [qsTr("Off"), qsTr("On")]
                 index: settings.pauseOnDisconnect ? 1 : 0

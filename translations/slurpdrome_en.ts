@@ -205,14 +205,14 @@
     </message>
     <message numerus="yes">
         <location filename="../qml/SettingsPage.qml" line="316" />
-        <location filename="../qml/SettingsPage.qml" line="347" />
-        <location filename="../qml/SettingsPage.qml" line="392" />
+        <location filename="../qml/SettingsPage.qml" line="355" />
+        <location filename="../qml/SettingsPage.qml" line="400" />
         <source>%n second(s)</source>
         <translation>
             <numerusform>%n second</numerusform><numerusform>%n seconds</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/SettingsPage.qml" line="419" />
+        <location filename="../qml/SettingsPage.qml" line="427" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>

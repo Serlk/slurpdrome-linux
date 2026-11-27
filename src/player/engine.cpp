@@ -288,6 +288,54 @@ void Engine::run()
     qint64 curPos = 0;        // frames of the current track decoded so far (from its beginning)
     qint64 nextPos = 0;
 
+    // Skipping silence: quiet frames beyond the first tenth of a second are held back; once
+    // there are enough of them to call it a pause, only the last tenth before the sound
+    // returns is let through. The position then jumps, which a marker tells the reader.
+    constexpr float kQuiet = 0.0056f;                       // −45 dBFS
+    constexpr qint64 kKeep = Decoder::Rate / 10;            // kept at either edge
+    constexpr qint64 kMinSilence = Decoder::Rate * 4 / 10;  // shorter pauses are music
+    std::vector<float> held, kept;
+    bool skipping = false;
+    qint64 quietRun = 0;
+    qint64 jumpToMs = -1;     // the position to announce once what was decoded is in the ring
+    auto resetSkip = [&] {
+        held.clear();
+        skipping = false;
+        quietRun = 0;
+        jumpToMs = -1;
+    };
+    // Filters `n` frames of `block` into `kept`; true when part of a pause was dropped.
+    auto dropSilence = [&](int n) {
+        bool jumped = false;
+        kept.clear();
+        for (int f = 0; f < n; ++f) {
+            const float l = block[size_t(f) * 2], r = block[size_t(f) * 2 + 1];
+            if (std::fabs(l) >= kQuiet || std::fabs(r) >= kQuiet) {
+                if (!held.empty()) {
+                    const size_t tail = skipping ? std::min(held.size(), size_t(kKeep) * 2) : held.size();
+                    kept.insert(kept.end(), held.end() - qint64(tail), held.end());
+                    jumped = jumped || skipping;
+                    held.clear();
+                    skipping = false;
+                }
+                quietRun = 0;
+                kept.push_back(l);
+                kept.push_back(r);
+            } else if (++quietRun <= kKeep) {
+                kept.push_back(l);
+                kept.push_back(r);
+            } else {
+                held.push_back(l);
+                held.push_back(r);
+                if (!skipping && qint64(held.size() / 2) > kMinSilence - kKeep)
+                    skipping = true;
+                if (skipping && qint64(held.size() / 2) > kKeep * 4)
+                    held.erase(held.begin(), held.end() - kKeep * 2);
+            }
+        }
+        return jumped;
+    };
+
     auto clearPending = [&] {
         pending.clear();
         pendingAt = 0;
@@ -391,6 +439,7 @@ void Engine::run()
             tempo.reset(speed);
             drained = true;
             clearPending();
+            resetSkip();
         }
         if (doStop || doPlay) {
             cur.reset();
@@ -467,6 +516,13 @@ void Engine::run()
                 openNext();
                 worked = true;
             }
+        } else if (jumpToMs >= 0 && cur) {
+            // a pause was passed over: from here on the position is further along
+            std::lock_guard lk(m_ring);
+            if (current(gen))
+                pushStart(curTrack, jumpToMs, cur->durationMs());
+            jumpToMs = -1;
+            worked = true;
         } else if (cur && !curEof) {
             int want = kBlock;
             if (!fading && haveNext && nextTrack.fadeMs > 0 && cur->durationMs() > 0) {
@@ -521,11 +577,29 @@ void Engine::run()
                     n = fading ? frames : m;   // a track shorter than the blend: the old one goes on alone
             }
             if (n > 0) {
-                tempo.process(block.data(), n, &pending);
+                if (m_skipSilence.load() && !fading) {
+                    if (dropSilence(n))
+                        jumpToMs = (curPos - qint64(held.size() / 2)) * 1000 / Decoder::Rate;
+                    if (!kept.empty())
+                        tempo.process(kept.data(), int(kept.size() / 2), &pending);
+                } else {
+                    if (!held.empty()) {   // switched off, or a blend began: nothing is withheld any more
+                        tempo.process(held.data(), int(held.size() / 2), &pending);
+                        resetSkip();
+                    }
+                    tempo.process(block.data(), n, &pending);
+                }
                 drained = !tempo.active();
             }
-            if (incomingEnded && !fading)
+            if (incomingEnded && !fading) {
+                // silence at the very end of a track is not waited through either
+                if (!held.empty() && !skipping)
+                    tempo.process(held.data(), int(held.size() / 2), &pending);
+                held.clear();
+                skipping = false;
+                quietRun = 0;
                 curEof = true;
+            }
             worked = true;
         } else if (cur && curEof) {
             if (haveNext) {

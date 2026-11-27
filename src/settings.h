@@ -31,6 +31,7 @@ public:                                                                         
     SLURP_SETTING(bool, autoplay, setAutoplay, "player/autoplay", true)               // radio after the queue ends
     SLURP_SETTING(int, crossfadeSec, setCrossfadeSec, "player/crossfadeSec", 0)        // 0 = gapless
     SLURP_SETTING(double, playbackSpeed, setPlaybackSpeed, "player/speed", 1.0)
+    SLURP_SETTING(bool, skipSilence, setSkipSilence, "player/skipSilence", false)
     SLURP_SETTING(bool, pauseOnDisconnect, setPauseOnDisconnect, "player/pauseOnDisconnect", true)
     SLURP_SETTING(bool, keepAwake, setKeepAwake, "player/keepAwake", true)             // no suspend while playing
     SLURP_SETTING(QString, audiobookGenres, setAudiobookGenres, "books/genres",

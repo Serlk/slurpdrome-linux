@@ -105,12 +105,12 @@
 <context>
     <name>App</name>
     <message>
-        <location filename="../src/app.cpp" line="144" />
+        <location filename="../src/app.cpp" line="146" />
         <source>Enter the server address and the user name</source>
         <translation>Введите адрес сервера и имя пользователя</translation>
     </message>
     <message>
-        <location filename="../src/app.cpp" line="226" />
+        <location filename="../src/app.cpp" line="228" />
         <source>This device</source>
         <translation>Это устройство</translation>
     </message>
@@ -2131,112 +2131,122 @@
     </message>
     <message>
         <location filename="../qml/SettingsPage.qml" line="330" />
+        <source>Skip silence</source>
+        <translation>Пропускать тишину</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="331" />
+        <source>Pauses inside a track are passed over</source>
+        <translation>Паузы внутри трека проматываются</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPage.qml" line="338" />
         <source>Pause when headphones disconnect</source>
         <translation>Пауза при отключении наушников</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="337" />
+        <location filename="../qml/SettingsPage.qml" line="345" />
         <source>Keep the device awake while playing</source>
         <translation>Не засыпать во время воспроизведения</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="338" />
+        <location filename="../qml/SettingsPage.qml" line="346" />
         <source>Music does not stop when the device would go to sleep</source>
         <translation>Музыка не прервётся, когда устройство собралось бы уснуть</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="352" />
+        <location filename="../qml/SettingsPage.qml" line="360" />
         <source>Audiobooks</source>
         <translation>Аудиокниги</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="359" />
         <location filename="../qml/SettingsPage.qml" line="367" />
+        <location filename="../qml/SettingsPage.qml" line="375" />
         <source>Genres that are books</source>
         <translation>Жанры, которые считаются книгами</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="366" />
+        <location filename="../qml/SettingsPage.qml" line="374" />
         <source>Change</source>
         <translation>Изменить</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="367" />
+        <location filename="../qml/SettingsPage.qml" line="375" />
         <source>Separated by commas</source>
         <translation>Через запятую</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="373" />
+        <location filename="../qml/SettingsPage.qml" line="381" />
         <source>Albums of long tracks are books</source>
         <translation>Альбомы из длинных треков — книги</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="374" />
+        <location filename="../qml/SettingsPage.qml" line="382" />
         <source>Three or more tracks of twenty minutes on average</source>
         <translation>Три и больше треков в среднем по двадцать минут</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="381" />
+        <location filename="../qml/SettingsPage.qml" line="389" />
         <source>Speed of audiobooks</source>
         <translation>Скорость аудиокниг</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="389" />
+        <location filename="../qml/SettingsPage.qml" line="397" />
         <source>Rewind after a long pause</source>
         <translation>Отмотать назад после долгой паузы</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="390" />
+        <location filename="../qml/SettingsPage.qml" line="398" />
         <source>Going on in a book after five minutes or more</source>
         <translation>При возвращении к книге через пять минут и больше</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Red</source>
         <translation>Красный</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Indigo</source>
         <translation>Индиго</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Lime</source>
         <translation>Лайм</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Graphite</source>
         <translation>Графит</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="443" />
+        <location filename="../qml/SettingsPage.qml" line="451" />
         <source>Pure black background</source>
         <translation>Чёрный фон</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="444" />
+        <location filename="../qml/SettingsPage.qml" line="452" />
         <source>For OLED screens, in the dark theme</source>
         <translation>Для OLED-экранов, в тёмной теме</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="451" />
+        <location filename="../qml/SettingsPage.qml" line="459" />
         <source>Frosted glass bars</source>
         <translation>Матовое стекло панелей</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="452" />
+        <location filename="../qml/SettingsPage.qml" line="460" />
         <source>Blur what scrolls under the bottom bars; costs some GPU</source>
         <translation>Размывать то, что прокручивается под нижними панелями; нагружает GPU</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="459" />
+        <location filename="../qml/SettingsPage.qml" line="467" />
         <source>Reduce motion</source>
         <translation>Меньше анимации</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="460" />
+        <location filename="../qml/SettingsPage.qml" line="468" />
         <source>Animations snap instead of moving</source>
         <translation>Анимации переключаются мгновенно</translation>
     </message>
@@ -2270,13 +2280,14 @@
         <location filename="../qml/SettingsPage.qml" line="274" />
         <location filename="../qml/SettingsPage.qml" line="304" />
         <location filename="../qml/SettingsPage.qml" line="316" />
-        <location filename="../qml/SettingsPage.qml" line="331" />
+        <location filename="../qml/SettingsPage.qml" line="332" />
         <location filename="../qml/SettingsPage.qml" line="339" />
-        <location filename="../qml/SettingsPage.qml" line="375" />
-        <location filename="../qml/SettingsPage.qml" line="392" />
-        <location filename="../qml/SettingsPage.qml" line="445" />
+        <location filename="../qml/SettingsPage.qml" line="347" />
+        <location filename="../qml/SettingsPage.qml" line="383" />
+        <location filename="../qml/SettingsPage.qml" line="400" />
         <location filename="../qml/SettingsPage.qml" line="453" />
         <location filename="../qml/SettingsPage.qml" line="461" />
+        <location filename="../qml/SettingsPage.qml" line="469" />
         <source>Off</source>
         <translation>Выкл</translation>
     </message>
@@ -2306,12 +2317,13 @@
         <location filename="../qml/SettingsPage.qml" line="225" />
         <location filename="../qml/SettingsPage.qml" line="266" />
         <location filename="../qml/SettingsPage.qml" line="274" />
-        <location filename="../qml/SettingsPage.qml" line="331" />
+        <location filename="../qml/SettingsPage.qml" line="332" />
         <location filename="../qml/SettingsPage.qml" line="339" />
-        <location filename="../qml/SettingsPage.qml" line="375" />
-        <location filename="../qml/SettingsPage.qml" line="445" />
+        <location filename="../qml/SettingsPage.qml" line="347" />
+        <location filename="../qml/SettingsPage.qml" line="383" />
         <location filename="../qml/SettingsPage.qml" line="453" />
         <location filename="../qml/SettingsPage.qml" line="461" />
+        <location filename="../qml/SettingsPage.qml" line="469" />
         <source>On</source>
         <translation>Вкл</translation>
     </message>
@@ -2326,131 +2338,131 @@
         <translation>После альбомов и поиска идёт похожая музыка; свои плейлисты останавливаются</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="345" />
+        <location filename="../qml/SettingsPage.qml" line="353" />
         <source>Seek step</source>
         <translation>Шаг перемотки</translation>
     </message>
     <message numerus="yes">
         <location filename="../qml/SettingsPage.qml" line="316" />
-        <location filename="../qml/SettingsPage.qml" line="347" />
-        <location filename="../qml/SettingsPage.qml" line="392" />
+        <location filename="../qml/SettingsPage.qml" line="355" />
+        <location filename="../qml/SettingsPage.qml" line="400" />
         <source>%n second(s)</source>
         <translation>
             <numerusform>%n секунда</numerusform><numerusform>%n секунды</numerusform><numerusform>%n секунд</numerusform></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="397" />
+        <location filename="../qml/SettingsPage.qml" line="405" />
         <source>Mixes</source>
         <translation>Миксы</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="400" />
+        <location filename="../qml/SettingsPage.qml" line="408" />
         <source>New music in “My Mix”</source>
         <translation>Новое в «Моём миксе»</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="401" />
+        <location filename="../qml/SettingsPage.qml" line="409" />
         <source>The share of tracks you have not played yet</source>
         <translation>Доля треков, которые вы ещё не слушали</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="409" />
+        <location filename="../qml/SettingsPage.qml" line="417" />
         <source>Leave out what was played</source>
         <translation>Не брать то, что звучало</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="411" />
+        <location filename="../qml/SettingsPage.qml" line="419" />
         <source>Nothing</source>
         <translation>Ничего</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="411" />
+        <location filename="../qml/SettingsPage.qml" line="419" />
         <source>In the last day</source>
         <translation>За последние сутки</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="411" />
+        <location filename="../qml/SettingsPage.qml" line="419" />
         <source>In the last 2 days</source>
         <translation>За последние 2 дня</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="411" />
+        <location filename="../qml/SettingsPage.qml" line="419" />
         <source>In the last week</source>
         <translation>За последнюю неделю</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="417" />
+        <location filename="../qml/SettingsPage.qml" line="425" />
         <source>Mix length</source>
         <translation>Длина микса</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/SettingsPage.qml" line="419" />
+        <location filename="../qml/SettingsPage.qml" line="427" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n трек</numerusform><numerusform>%n трека</numerusform><numerusform>%n треков</numerusform></translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="424" />
+        <location filename="../qml/SettingsPage.qml" line="432" />
         <source>Appearance</source>
         <translation>Оформление</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="428" />
+        <location filename="../qml/SettingsPage.qml" line="436" />
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="429" />
+        <location filename="../qml/SettingsPage.qml" line="437" />
         <source>Follow the system</source>
         <translation>Как в системе</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="429" />
+        <location filename="../qml/SettingsPage.qml" line="437" />
         <source>Light</source>
         <translation>Светлая</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="429" />
+        <location filename="../qml/SettingsPage.qml" line="437" />
         <source>Dark</source>
         <translation>Тёмная</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="435" />
+        <location filename="../qml/SettingsPage.qml" line="443" />
         <source>Accent colour</source>
         <translation>Акцентный цвет</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Orange</source>
         <translation>Оранжевый</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Amber</source>
         <translation>Янтарный</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Green</source>
         <translation>Зелёный</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Teal</source>
         <translation>Бирюзовый</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Blue</source>
         <translation>Синий</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Violet</source>
         <translation>Фиолетовый</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsPage.qml" line="437" />
+        <location filename="../qml/SettingsPage.qml" line="445" />
         <source>Pink</source>
         <translation>Розовый</translation>
     </message>

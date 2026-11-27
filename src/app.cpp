@@ -59,6 +59,8 @@ App::App(const Paths &paths, std::unique_ptr<AudioOutput> output, QObject *paren
     m_downloads = new Downloads(m_sources, m_settings, m_cache.get(), paths.data + QStringLiteral("/downloads"), this);
     const bool realOutput = output != nullptr;
     m_engine = new Engine(std::move(output), this);
+    m_engine->setSkipSilence(m_settings->skipSilence());
+    connect(m_settings, &Settings::changed, m_engine, [this] { m_engine->setSkipSilence(m_settings->skipSilence()); });
     m_equalizer = new Equalizer(m_engine, paths.config + QStringLiteral("/equalizer.json"), paths.cache, this);
     m_player = new Player(m_engine, m_sources, m_settings, m_library, m_cache.get(), this);
     m_dlna = new Dlna(m_player, m_engine, this);

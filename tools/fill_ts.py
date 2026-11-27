@@ -157,6 +157,7 @@ RU = {
 "Looking for devices on the network…": "Ищу устройства в сети…", "Louder (%1)": "Громче (%1)", "Quieter": "Тише",
 "Play on": "Где играть", "Play on another device": "Играть на другом устройстве", "Playing on %1": "Играет на %1",
 "Playing on this device": "Играет на этом устройстве", "Search again": "Искать снова",
+"Skip silence": "Пропускать тишину", "Pauses inside a track are passed over": "Паузы внутри трека проматываются",
 }
 RU_CTX = {("SettingsPage", "Album"): "По альбому"}
 RU_N = {"%n track(s)": ["%n трек", "%n трека", "%n треков"], "%n album(s)": ["%n альбом", "%n альбома", "%n альбомов"],
