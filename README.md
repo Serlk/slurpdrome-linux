@@ -8,7 +8,8 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
 (a 1440 × 1440 screen with a hardware keyboard), but nothing in it is specific to that phone.
 
 ## What works
-- **One library from many servers** — any number of Navidrome (Subsonic / OpenSubsonic) servers, mirrored into a
+- **One library from many sources** — music on the device (tags and covers read with FFmpeg) and any number of
+  Navidrome (Subsonic / OpenSubsonic) servers, mirrored into a
   local SQLite catalogue and merged: the same album on two servers is one entry. Browsing and search work offline.
 - **Player** — own audio pipeline: FFmpeg decoding, gapless joins between tracks, sample-accurate seeking,
   ReplayGain (attenuation only), native PipeWire output (role *Music*). A track that fails on one server is
@@ -32,7 +33,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): local files, equaliser + AutoEQ, crossfade, playback speed,
+Not here yet (the Android version has them): equaliser + AutoEQ, crossfade, playback speed,
 CUE images, audiobooks, device-local playlists, DLNA / Chromecast.
 
 ## Build

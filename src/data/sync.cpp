@@ -2,6 +2,7 @@
 #include "core/gid.h"
 #include "database.h"
 #include "deduper.h"
+#include "localscan.h"
 #include "store.h"
 #include <QDateTime>
 #include <QCoreApplication>
@@ -178,12 +179,15 @@ QStringList SyncJob::run(const QList<Source> &sources, const QStringList &source
     QStringList errors;
     QSqlDatabase db = Database::get();
     for (const Source &s : sources) {
-        if (!s.enabled || !s.server)
+        if (!s.enabled)
             continue;
         QElapsedTimer t;
         t.start();
         try {
-            syncServer(s, cancel, report);
+            if (s.server)
+                syncServer(s, cancel, report);
+            else
+                LocalScan::scan(s, cancel, report);
             qCInfo(lcSync) << "source" << s.id << "synced in" << t.elapsed() << "ms";
         } catch (const SubsonicError &e) {
             if (e.code == SubsonicError::Cancelled)
@@ -291,6 +295,7 @@ void SyncManager::onProgress(const SyncJob::Progress &p)
     case SyncJob::Tracks: name = tr("Tracks"); break;
     case SyncJob::Playlists: name = tr("Playlists"); break;
     case SyncJob::Merging: name = tr("Merging the library"); break;
+    case SyncJob::Device: name = tr("Scanning the device"); break;
     case SyncJob::Pending: break;
     }
     const bool prefix = m_sources->enabled().size() > 1 && !p.sourceName.isEmpty();

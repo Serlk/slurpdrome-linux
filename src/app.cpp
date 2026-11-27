@@ -1,7 +1,9 @@
 #include "app.h"
 #include "data/covers.h"
 #include "data/database.h"
+#include "core/gid.h"
 #include "data/library.h"
+#include "data/localscan.h"
 #include "data/lyrics.h"
 #include "data/mixes.h"
 #include "data/offline.h"
@@ -156,4 +158,34 @@ void App::removeSource(const QString &id)
         gone << q.value(0).toString();
     q.finish();
     m_downloads->remove(gone);
+}
+
+bool App::localMusic() const
+{
+    Source s;
+    return m_sources->find(Gid::LocalSource, &s);
+}
+
+QStringList App::localFolders() const
+{
+    Source s;
+    if (m_sources->find(Gid::LocalSource, &s) && !s.folders.isEmpty())
+        return s.folders;
+    return LocalScan::defaultFolders();
+}
+
+void App::setLocalMusic(bool on, const QStringList &folders)
+{
+    if (!on) {
+        if (localMusic())
+            removeSource(Gid::LocalSource);
+        return;
+    }
+    Source s;
+    s.id = Gid::LocalSource;
+    s.server = false;
+    s.name = tr("This device");
+    s.folders = folders;
+    m_sources->upsert(s);
+    m_sync->sync(s.id);
 }

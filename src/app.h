@@ -63,6 +63,11 @@ public:
     Q_INVOKABLE void addServer(const QString &url, const QString &username, const QString &password,
                                const QString &name = {});
     Q_INVOKABLE void removeSource(const QString &id);
+    // Music on this device: the folders to look in (empty list = the standard Music folder).
+    // Switching it on scans at once; switching it off drops its tracks from the library.
+    Q_INVOKABLE void setLocalMusic(bool on, const QStringList &folders = {});
+    Q_INVOKABLE bool localMusic() const;
+    Q_INVOKABLE QStringList localFolders() const;
 
 Q_SIGNALS:
     void busyChanged();

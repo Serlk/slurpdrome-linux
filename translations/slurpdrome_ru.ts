@@ -82,6 +82,10 @@
         <source>Enter the server address and the user name</source>
         <translation>Введите адрес сервера и имя пользователя</translation>
     </message>
+    <message>
+        <source>This device</source>
+        <translation>Это устройство</translation>
+    </message>
 </context>
 <context>
     <name>ArtistPage</name>
@@ -1170,6 +1174,26 @@
         <translation>Ещё не синхронизировано</translation>
     </message>
     <message>
+        <source>Music on this device</source>
+        <translation>Музыка на устройстве</translation>
+    </message>
+    <message>
+        <source>Files in your Music folder join the library</source>
+        <translation>Файлы из папки «Музыка» добавляются в библиотеку</translation>
+    </message>
+    <message>
+        <source>Folders…</source>
+        <translation>Папки…</translation>
+    </message>
+    <message>
+        <source>Folders with music</source>
+        <translation>Папки с музыкой</translation>
+    </message>
+    <message>
+        <source>Paths, separated by ;</source>
+        <translation>Пути через ;</translation>
+    </message>
+    <message>
         <source>Synchronise automatically</source>
         <translation>Синхронизировать автоматически</translation>
     </message>
@@ -1291,6 +1315,46 @@
     <message>
         <source>Playback</source>
         <translation>Воспроизведение</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Красный</translation>
+    </message>
+    <message>
+        <source>Indigo</source>
+        <translation>Индиго</translation>
+    </message>
+    <message>
+        <source>Lime</source>
+        <translation>Лайм</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Графит</translation>
+    </message>
+    <message>
+        <source>Pure black background</source>
+        <translation>Чёрный фон</translation>
+    </message>
+    <message>
+        <source>For OLED screens, in the dark theme</source>
+        <translation>Для OLED-экранов, в тёмной теме</translation>
+    </message>
+    <message>
+        <source>Frosted glass bars</source>
+        <translation>Матовое стекло панелей</translation>
+    </message>
+    <message>
+        <source>Blur what scrolls under the bottom bars; costs some GPU</source>
+        <translation>Размывать то, что прокручивается под нижними панелями; нагружает GPU</translation>
+    </message>
+    <message>
+        <source>Reduce motion</source>
+        <translation>Меньше анимации</translation>
+    </message>
+    <message>
+        <source>Animations snap instead of moving</source>
+        <translation>Анимации переключаются мгновенно</translation>
     </message>
     <message>
         <source>Applies from the next track</source>
@@ -1581,6 +1645,10 @@
     <message>
         <source>Merging the library</source>
         <translation>Объединяю библиотеку</translation>
+    </message>
+    <message>
+        <source>Scanning the device</source>
+        <translation>Сканирую устройство</translation>
     </message>
 </context>
 </TS>

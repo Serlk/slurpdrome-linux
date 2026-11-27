@@ -57,7 +57,8 @@ FocusScope {
                         Text { width: parent.width; text: sourceRow.modelData.name; color: Theme.text; font.pixelSize: Theme.body; elide: Text.ElideRight }
                         Text {
                             width: parent.width
-                            text: sourceRow.modelData.username + " @ " + sourceRow.modelData.baseUrl
+                            text: sourceRow.modelData.server ? sourceRow.modelData.username + " @ " + sourceRow.modelData.baseUrl
+                                                             : app.localFolders().join(", ")
                             color: Theme.textDim
                             font.pixelSize: Theme.small + 1
                             elide: Text.ElideMiddle
@@ -113,6 +114,29 @@ FocusScope {
                     : sync.error !== "" ? sync.error
                     : sync.lastSync > 0 ? qsTr("Last synchronised %1").arg(Qt.formatDateTime(new Date(sync.lastSync), Qt.locale().dateTimeFormat(Locale.ShortFormat)))
                     : qsTr("Not synchronised yet")
+            }
+            Choice {
+                id: localChoice
+                width: body.width
+                label: qsTr("Music on this device")
+                hint: on ? app.localFolders().join(", ") : qsTr("Files in your Music folder join the library")
+                property bool on: { sources.count; return app.localMusic() }
+                names: [qsTr("Off"), qsTr("On")]
+                index: on ? 1 : 0
+                onPicked: (i) => app.setLocalMusic(i === 1, i === 1 ? app.localFolders() : [])
+            }
+            Item {
+                visible: localChoice.on
+                width: body.width
+                height: visible ? 52 : 0
+                TextButton {
+                    x: Theme.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "edit"
+                    text: qsTr("Folders…")
+                    onClicked: win.ask(qsTr("Folders with music"), qsTr("Paths, separated by ;"), app.localFolders().join("; "),
+                                       (text) => app.setLocalMusic(true, text.split(";").map((p) => p.trim()).filter((p) => p !== "")))
+                }
             }
             Choice {
                 width: body.width
@@ -299,10 +323,34 @@ FocusScope {
             Choice {
                 width: body.width
                 label: qsTr("Accent colour")
-                property var colours: ["#e8763a", "#e0b23c", "#6cbf6a", "#3fb8af", "#5b9cf0", "#b38cf2", "#ee6f9a"]
-                names: [qsTr("Orange"), qsTr("Amber"), qsTr("Green"), qsTr("Teal"), qsTr("Blue"), qsTr("Violet"), qsTr("Pink")]
+                property var colours: ["#ff6b35", "#e5484d", "#ff6f9a", "#b46cff", "#6e6bff", "#3d8bff", "#22b8cf", "#2fbf71", "#c6e03b", "#ffc233", "#9c8e87"]
+                names: [qsTr("Orange"), qsTr("Red"), qsTr("Pink"), qsTr("Violet"), qsTr("Indigo"), qsTr("Blue"), qsTr("Teal"), qsTr("Green"), qsTr("Lime"), qsTr("Amber"), qsTr("Graphite")]
                 index: Math.max(0, colours.indexOf(settings.accent))
                 onPicked: (i) => settings.accent = colours[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Pure black background")
+                hint: qsTr("For OLED screens, in the dark theme")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.pureBlack ? 1 : 0
+                onPicked: (i) => settings.pureBlack = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Frosted glass bars")
+                hint: qsTr("Blur what scrolls under the bottom bars; costs some GPU")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.blur ? 1 : 0
+                onPicked: (i) => settings.blur = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Reduce motion")
+                hint: qsTr("Animations snap instead of moving")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.reduceMotion ? 1 : 0
+                onPicked: (i) => settings.reduceMotion = i === 1
             }
             Text {
                 x: Theme.pad

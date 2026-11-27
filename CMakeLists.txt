@@ -29,6 +29,7 @@ add_library(slurp-core STATIC
     src/data/smart.cpp src/data/smart.h
     src/data/mixes.cpp src/data/mixes.h
     src/data/lyrics.cpp src/data/lyrics.h
+    src/data/localscan.cpp src/data/localscan.h
     src/player/decoder.cpp src/player/decoder.h
     src/player/engine.cpp src/player/engine.h
     src/player/waveform.cpp src/player/waveform.h

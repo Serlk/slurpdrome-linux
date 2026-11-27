@@ -2,6 +2,7 @@
 // offscreen: sync, keyboard navigation, playback with a gapless change of track, failover to
 // another source, queue editing, restoring the queue. Screenshots land in <build>/screens.
 #include "app.h"
+#include "data/covers.h"
 #include "data/database.h"
 #include "data/library.h"
 #include "data/lyrics.h"
@@ -15,6 +16,7 @@
 #include "player/player.h"
 #include "settings.h"
 #include <QDir>
+#include <QImage>
 #include <QElapsedTimer>
 #include <QPointingDevice>
 #include <QProcess>
@@ -863,6 +865,95 @@ private Q_SLOTS:
         jazz.componentComplete();
         QCOMPARE(jazz.count(), 30);
         p->pause();
+    }
+
+    void musicOnTheDevice()
+    {
+        Player *p = m_app->player();
+        Library *lib = m_app->library();
+        const QString music = m_dir.filePath(QStringLiteral("Music"));
+        QDir().mkpath(music + QStringLiteral("/Кино/Группа крови"));
+        const auto make = [&](const QString &file, const QStringList &tags) {
+            QStringList args{QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-i"), m_tone};
+            for (const QString &t : tags)
+                args << QStringLiteral("-metadata") << t;
+            args << QStringLiteral("-y") << file;
+            return QProcess::execute(QStringLiteral("ffmpeg"), args) == 0;
+        };
+        QVERIFY(make(music + QStringLiteral("/Кино/Группа крови/01.flac"),
+                     {QStringLiteral("title=Группа крови"), QStringLiteral("artist=Кино"), QStringLiteral("album=Группа крови"),
+                      QStringLiteral("track=1/11"), QStringLiteral("date=1988-01-05"), QStringLiteral("genre=Рок")}));
+        QVERIFY(make(music + QStringLiteral("/Кино/Группа крови/02.flac"),
+                     {QStringLiteral("title=Закрой за мной дверь"), QStringLiteral("artist=Кино"), QStringLiteral("album=Группа крови"),
+                      QStringLiteral("track=2")}));
+        // the same recording as one the servers have: it must become one entry, played from the disk
+        QVERIFY(make(music + QStringLiteral("/copy.flac"),
+                     {QStringLiteral("title=Song 0"), QStringLiteral("artist=Artist 0"), QStringLiteral("album=Album 0.0"),
+                      QStringLiteral("track=1")}));
+        QImage cover(40, 40, QImage::Format_RGB32);
+        cover.fill(Qt::red);
+        QVERIFY(cover.save(music + QStringLiteral("/Кино/Группа крови/cover.jpg")));
+        QFile notes(music + QStringLiteral("/notes.txt"));   // not music: must be ignored
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        notes.close();
+
+        QSignalSpy synced(m_app->sync(), &SyncManager::libraryChanged);
+        m_app->setLocalMusic(true, {music});
+        QVERIFY(synced.wait(30000));
+        QVERIFY2(m_app->sync()->error().isEmpty(), qPrintable(m_app->sync()->error()));
+        QVERIFY(m_app->localMusic());
+        const auto count = [](const QString &sql) {
+            QSqlDatabase db = Database::get();
+            QSqlQuery q = Database::exec(db, sql);
+            return q.next() ? q.value(0).toInt() : -1;
+        };
+        QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM songs WHERE sourceId = 'local'")), 3);
+        QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM albums WHERE sourceId = 'local' AND name = 'Группа крови' AND songCount = 2 AND year = 1988")), 1);
+        QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM artists WHERE sourceId = 'local' AND name = 'Кино'")), 1);
+        QCOMPARE(lib->songCount(), 62);   // 60 on the servers + the two new ones; the copy merged
+        QString copyId, kinoId;
+        {
+            QSqlDatabase db = Database::get();
+            QSqlQuery q = Database::exec(db, QStringLiteral("SELECT id, isPrimary FROM songs WHERE sourceId = 'local' AND title = 'Song 0'"));
+            QVERIFY(q.next());
+            copyId = q.value(0).toString();
+            QVERIFY(q.value(1).toBool());   // the file on the device represents the merged entry
+            q = Database::exec(db, QStringLiteral("SELECT id FROM songs WHERE sourceId = 'local' AND track = 1 AND album = 'Группа крови'"));
+            QVERIFY(q.next());
+            kinoId = q.value(0).toString();
+        }
+        // search finds the Cyrillic title whatever the case
+        LibraryModel found;
+        found.setKind(QStringLiteral("songs"));
+        found.setFilter(QStringLiteral("ГРУППА"));
+        found.componentComplete();
+        QCOMPARE(found.count(), 2);
+        // the cover lying in the folder is the album's cover
+        QVERIFY(!m_app->covers()->ensure(kinoId, Covers::Small).isEmpty());
+
+        // played from the disk: no server hears a thing
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        p->playSongs({copyId}, 0, false, QStringLiteral("playlist"));
+        QVERIFY(listenUntil([&] { return p->position() > 300; }));
+        QCOMPARE(p->loaded(), 1.0);
+        QVERIFY(m_good.calls.filter(QStringLiteral("stream")).isEmpty());
+        QVERIFY(m_bad.calls.filter(QStringLiteral("stream")).isEmpty());
+        p->pause();
+
+        // a star on a local track survives a rescan; a deleted file leaves the library
+        lib->setStarred(kinoId, QStringLiteral("song"), true);
+        QFile::remove(music + QStringLiteral("/Кино/Группа крови/02.flac"));
+        m_app->sync()->sync(QStringLiteral("local"));
+        QVERIFY(synced.wait(30000));
+        QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM songs WHERE sourceId = 'local'")), 2);
+        QCOMPARE(count(QStringLiteral("SELECT starred FROM songs WHERE id = '%1'").arg(kinoId)), 1);
+        QCOMPARE(count(QStringLiteral("SELECT songCount FROM albums WHERE sourceId = 'local' AND name = 'Группа крови'")), 1);
+
+        m_app->setLocalMusic(false);
+        QVERIFY(!m_app->localMusic());
+        QCOMPARE(count(QStringLiteral("SELECT COUNT(*) FROM songs WHERE sourceId = 'local'")), 0);
+        QCOMPARE(lib->songCount(), 60);
     }
 
     void removingASourceDropsItsShare()

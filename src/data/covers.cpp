@@ -1,5 +1,7 @@
 #include "covers.h"
 #include "core/gid.h"
+#include "database.h"
+#include "localscan.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QPainter>
@@ -29,6 +31,20 @@ QString Covers::ensure(const QString &coverArt, int size) const
     const QString file = path(coverArt, size);
     if (QFile::exists(file))
         return file;
+    if (Gid::isLocal(coverArt)) {
+        // a file on the device: its embedded picture, or the cover lying next to it
+        QSqlDatabase db = Database::get();
+        QSqlQuery q = Database::exec(db, QStringLiteral("SELECT path FROM songs WHERE id = ?"), {coverArt});
+        if (!q.next())
+            return {};
+        const QByteArray picture = LocalScan::cover(q.value(0).toString());
+        if (picture.isEmpty())
+            return {};
+        QSaveFile out(file);
+        if (!out.open(QIODevice::WriteOnly) || out.write(picture) != picture.size() || !out.commit())
+            return {};
+        return file;
+    }
     Credentials creds;
     if (!m_sources->credentialsFor(coverArt, &creds))
         return {};
