@@ -1,0 +1,357 @@
+// The audio pipeline without a sound card: the test pulls the audio itself and checks what
+// would have been heard. Test tones are generated with the ffmpeg command-line tool.
+#include "api/subsonic.h"
+#include "fakeserver.h"
+#include "player/decoder.h"
+#include "net/fetch.h"
+#include "player/engine.h"
+#include "player/output.h"
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QThread>
+#include <cmath>
+
+struct Heard {
+    qint64 frames = 0;       // frames that carried audio
+    qint64 quietBlocks = 0;  // 10 ms blocks inside the audio that were silent
+    float peak = 0;
+    QList<quint64> started;
+    bool finished = false;
+};
+
+class EngineTest : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir m_dir;
+    QString m_a, m_b, m_long, m_mp3;
+
+    QString tone(const QString &name, int hz, double seconds, int rate, const QStringList &extra = {})
+    {
+        const QString file = m_dir.filePath(name);
+        QStringList args{QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"), QStringLiteral("lavfi"),
+                         QStringLiteral("-i"),
+                         QStringLiteral("sine=frequency=%1:sample_rate=%2:duration=%3").arg(hz).arg(rate).arg(seconds),
+                         QStringLiteral("-af"), QStringLiteral("volume=8dB")};
+        args << extra << QStringLiteral("-y") << file;
+        return QProcess::execute(QStringLiteral("ffmpeg"), args) == 0 ? file : QString();
+    }
+
+    // Pulls audio like an output would until the engine reports the end (or `stopAfter` frames).
+    Heard listen(Engine &e, qint64 stopAfter = -1, Heard h = Heard())
+    {
+        QSignalSpy started(&e, &Engine::started);
+        QSignalSpy finished(&e, &Engine::finished);
+        std::vector<float> buf(480 * 2);
+        QElapsedTimer t;
+        t.start();
+        const qint64 begin = h.frames;
+        while (finished.isEmpty() && t.elapsed() < 20000 && (stopAfter < 0 || h.frames - begin < stopAfter)) {
+            const int want = stopAfter < 0 ? 480 : int(qMin<qint64>(480, stopAfter - (h.frames - begin)));
+            const int n = e.render(buf.data(), want);
+            if (n == 0) {
+                QThread::msleep(1);
+                e.dispatch();
+                QCoreApplication::processEvents();
+                continue;
+            }
+            double sum = 0;
+            for (int i = 0; i < n * 2; ++i) {
+                sum += double(buf[size_t(i)]) * buf[size_t(i)];
+                h.peak = qMax(h.peak, std::fabs(buf[size_t(i)]));
+            }
+            if (n == 480 && std::sqrt(sum / (n * 2)) < 0.01)
+                ++h.quietBlocks;
+            h.frames += n;
+        }
+        e.dispatch();
+        QCoreApplication::processEvents();
+        for (const auto &s : started)
+            h.started << s.at(0).toULongLong();
+        h.finished = !finished.isEmpty();
+        return h;
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        m_a = tone(QStringLiteral("a.flac"), 440, 1.0, 44100);
+        m_b = tone(QStringLiteral("b.flac"), 880, 1.0, 48000);
+        m_long = tone(QStringLiteral("long.flac"), 660, 3.0, 44100);
+        m_mp3 = tone(QStringLiteral("c.mp3"), 550, 1.0, 44100);   // empty when ffmpeg has no MP3 encoder
+        if (m_a.isEmpty() || m_b.isEmpty() || m_long.isEmpty())
+            QSKIP("the ffmpeg command-line tool is needed to generate test tones");
+    }
+
+    void decoderResamplesToTheOutputFormat()
+    {
+        Decoder d;
+        QString error;
+        QVERIFY2(d.open(m_a, 0, 0, nullptr, &error), qPrintable(error));
+        QCOMPARE(d.durationMs(), 1000);
+        std::vector<float> buf(4096 * 2);
+        qint64 frames = 0;
+        for (int n; (n = d.read(buf.data(), 4096)) > 0;)
+            frames += n;
+        QVERIFY2(qAbs(frames - 48000) < 64, qPrintable(QString::number(frames)));
+        QVERIFY(!Decoder().open(m_dir.filePath(QStringLiteral("missing.flac")), 0, 0, nullptr, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void decoderSeeksToTheSample()
+    {
+        Decoder d;
+        QVERIFY(d.open(m_long, 0, 0, nullptr, nullptr));
+        QVERIFY(d.seek(2500));
+        std::vector<float> buf(4096 * 2);
+        qint64 frames = 0;
+        for (int n; (n = d.read(buf.data(), 4096)) > 0;)
+            frames += n;
+        QVERIFY2(qAbs(frames - 24000) < 64, qPrintable(QString::number(frames)));
+    }
+
+    void cueClipPlaysOnlyItsPart()
+    {
+        Decoder d;
+        QVERIFY(d.open(m_long, 1000, 2000, nullptr, nullptr));
+        QCOMPARE(d.durationMs(), 1000);
+        std::vector<float> buf(4096 * 2);
+        qint64 frames = 0;
+        for (int n; (n = d.read(buf.data(), 4096)) > 0;)
+            frames += n;
+        QCOMPARE(frames, 48000);
+        QVERIFY(d.seek(900));   // relative to the clip
+        frames = 0;
+        for (int n; (n = d.read(buf.data(), 4096)) > 0;)
+            frames += n;
+        QCOMPARE(frames, 4800);
+    }
+
+    void twoTracksJoinWithoutAGap()
+    {
+        Engine e;
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        e.setNext({2, m_b, 1.0f, 0, 0, 0});
+        const Heard h = listen(e);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, (QList<quint64>{1, 2}));
+        QVERIFY2(qAbs(h.frames - 96000) < 128, qPrintable(QString::number(h.frames)));
+        QCOMPARE(h.quietBlocks, 0);
+        QCOMPARE(e.audibleToken(), 2);
+        QVERIFY(qAbs(e.positionMs() - 1000) < 10);
+        QCOMPARE(e.durationMs(), 1000);
+    }
+
+    void positionFollowsWhatIsHeard()
+    {
+        Engine e;
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        e.setNext({2, m_b, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 24000);            // half a second in
+        QCOMPARE(e.audibleToken(), 1);         // although the decoder is long past the first file
+        QVERIFY(qAbs(e.positionMs() - 500) < 10);
+        h = listen(e, 36000, h);               // 1.25 s
+        QCOMPARE(e.audibleToken(), 2);
+        QVERIFY2(qAbs(e.positionMs() - 250) < 12, qPrintable(QString::number(e.positionMs())));
+        QCOMPARE(h.started, (QList<quint64>{1, 2}));
+    }
+
+    void seekInsideATrack()
+    {
+        Engine e;
+        e.play({7, m_long, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 24000);
+        e.seek(2000);
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - (24000 + 48000)) < 64, qPrintable(QString::number(h.frames)));
+        QVERIFY(qAbs(e.positionMs() - 3000) < 10);
+        QCOMPARE(h.started, QList<quint64>{7});   // same track: no second "started"
+    }
+
+    void seekBackAfterTheDecoderRanAhead()
+    {
+        Engine e;
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        e.setNext({2, m_b, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 9600);     // 0.2 s heard; both files are fully decoded by now
+        QCOMPARE(h.started, QList<quint64>{1});
+        e.seek(100);
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, (QList<quint64>{1, 2}));   // back in track 1 silently, then on to track 2
+        // 0.2 s + the rest of track 1 from 0.1 s + track 2
+        QVERIFY2(qAbs(h.frames - (9600 + 43200 + 48000)) < 128, qPrintable(QString::number(h.frames)));
+        QCOMPARE(h.quietBlocks, 0);
+    }
+
+    void startInTheMiddleAndGain()
+    {
+        Engine e;
+        e.play({3, m_long, 0.25f, 0, 0, 2000});
+        const Heard h = listen(e);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - 48000) < 128, qPrintable(QString::number(h.frames)));
+        QVERIFY(qAbs(e.positionMs() - 3000) < 10);
+        Engine full;
+        full.play({3, m_long, 1.0f, 0, 0, 2000});
+        const Heard f = listen(full);
+        QVERIFY(f.peak > 0.2f);
+        QVERIFY2(qAbs(h.peak - f.peak * 0.25f) < 0.01f, qPrintable(QStringLiteral("%1 vs %2").arg(h.peak).arg(f.peak)));
+    }
+
+    void pauseStopsTheAudio()
+    {
+        Engine e;
+        e.play({1, m_long, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 4800);
+        e.setPaused(true);
+        std::vector<float> buf(960);
+        QCOMPARE(e.render(buf.data(), 480), 0);
+        const qint64 pos = e.positionMs();
+        QTest::qWait(60);
+        QCOMPARE(e.positionMs(), pos);
+        e.setPaused(false);
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - 144000) < 128, qPrintable(QString::number(h.frames)));
+    }
+
+    void brokenTracksAreReported()
+    {
+        Engine e;
+        QSignalSpy failed(&e, &Engine::failed);
+        e.play({5, m_dir.filePath(QStringLiteral("nope.flac")), 1.0f, 0, 0, 0});
+        QVERIFY(failed.wait(5000));
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 5);
+        // a broken *next* track is reported too, and the current one still ends properly
+        failed.clear();
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        e.setNext({6, m_dir.filePath(QStringLiteral("nope.flac")), 1.0f, 0, 0, 0});
+        const Heard h = listen(e);
+        QVERIFY(h.finished);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.at(0).at(0).toULongLong(), 6);
+        QVERIFY2(qAbs(h.frames - 48000) < 128, qPrintable(QString::number(h.frames)));
+    }
+
+    void newPlayReplacesTheOldOne()
+    {
+        Engine e;
+        e.play({1, m_long, 1.0f, 0, 0, 0});
+        listen(e, 4800);
+        e.play({2, m_b, 1.0f, 0, 0, 0});
+        const Heard h = listen(e);
+        QVERIFY(h.finished);
+        QCOMPARE(h.started, QList<quint64>{2});
+        QVERIFY2(qAbs(h.frames - 48000) < 128, qPrintable(QString::number(h.frames)));
+        e.stop();
+        QTest::qWait(50);
+        std::vector<float> buf(960);
+        QCOMPARE(e.render(buf.data(), 480), 0);
+    }
+
+    void mp3KeepsItsLength()
+    {
+        if (m_mp3.isEmpty())
+            QSKIP("no MP3 encoder in this ffmpeg");
+        Engine e;
+        e.play({1, m_mp3, 1.0f, 0, 0, 0});
+        e.setNext({2, m_b, 1.0f, 0, 0, 0});
+        const Heard h = listen(e);
+        // encoder delay and padding are cut: no extra silence at the join
+        QVERIFY2(qAbs(h.frames - 96000) < 1500, qPrintable(QString::number(h.frames)));
+        QCOMPARE(h.quietBlocks, 0);
+    }
+
+    void playsADownloadWhileItArrives()
+    {
+        FakeServer server;
+        server.files.insert(QStringLiteral("so1"), m_long);
+        const Credentials c = Credentials::create(server.url(), QStringLiteral("demo"), QStringLiteral("demo"));
+        const QUrl url = SubsonicClient::streamUrl(c, QStringLiteral("so1"), 0, QStringLiteral("raw"));
+        const QString file = m_dir.filePath(QStringLiteral("cache/abc.flac"));
+        {
+            Engine e;
+            Engine::Track t{1, {}, 1.0f, 0, 0, 0, Fetch::start(url, file)};
+            e.play(t);
+            Heard h = listen(e, 24000);
+            QCOMPARE(e.durationMs(), 3000);
+            e.seek(2000);
+            h = listen(e, -1, h);
+            QVERIFY(h.finished);
+            QVERIFY2(qAbs(h.frames - 72000) < 64, qPrintable(QString::number(h.frames)));
+            QVERIFY(t.fetch->wait());
+        }
+        // what was played is now a complete file, identical to the original
+        QVERIFY(QFile::exists(file));
+        QVERIFY(!QFile::exists(file + QStringLiteral(".part")));
+        QCOMPARE(QFileInfo(file).size(), QFileInfo(m_long).size());
+        QCOMPARE(server.calls.count(QStringLiteral("stream so1")), 1);   // one download served the whole playback
+
+        // a missing file fails fast and leaves nothing behind
+        const QString gone = m_dir.filePath(QStringLiteral("cache/gone.flac"));
+        Engine e;
+        QSignalSpy failed(&e, &Engine::failed);
+        e.play(Engine::Track{2, {}, 1.0f, 0, 0, 0,
+                             Fetch::start(SubsonicClient::streamUrl(c, QStringLiteral("nope"), 0, QStringLiteral("raw")), gone)});
+        QVERIFY(failed.wait(5000));
+        QVERIFY(failed.at(0).at(1).toString().contains(QStringLiteral("404")));
+        e.stop();
+        QTRY_VERIFY(!QFile::exists(gone + QStringLiteral(".part")));
+        QVERIFY(!QFile::exists(gone));
+    }
+
+    // The real output, muted: PipeWire must pull the audio at the speed of a sound card.
+    void pipeWirePullsInRealTime()
+    {
+        Engine e(AudioOutput::createPipeWire());
+        e.setVolume(0);
+        QSignalSpy started(&e, &Engine::started);
+        QSignalSpy finished(&e, &Engine::finished);
+        QElapsedTimer t;
+        t.start();
+        e.play({1, m_a, 1.0f, 0, 0, 0});
+        if (!started.wait(4000))
+            QSKIP("no PipeWire session to play into");
+        QVERIFY(finished.wait(4000));
+        QVERIFY2(t.elapsed() > 900 && t.elapsed() < 3000, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(qAbs(e.positionMs() - 1000) < 20);
+        // paused: nothing is pulled, the position stands still
+        e.play({2, m_long, 1.0f, 0, 0, 0});
+        QVERIFY(started.wait(4000));
+        QTest::qWait(300);
+        e.setPaused(true);
+        QTest::qWait(100);
+        const qint64 pos = e.positionMs();
+        QVERIFY(pos > 150 && pos < 1500);
+        QTest::qWait(300);
+        QCOMPARE(e.positionMs(), pos);
+        e.setPaused(false);
+        QTest::qWait(300);
+        QVERIFY(e.positionMs() > pos + 150);
+    }
+
+    void streamsOverHttpWithSeeking()
+    {
+        FakeServer server;
+        server.files.insert(QStringLiteral("so1"), m_long);
+        const Credentials c = Credentials::create(server.url(), QStringLiteral("demo"), QStringLiteral("demo"));
+        const QString url = SubsonicClient::streamUrl(c, QStringLiteral("so1"), 0, QStringLiteral("raw")).toString(QUrl::FullyEncoded);
+        Engine e;
+        e.play({1, url, 1.0f, 0, 0, 0});
+        Heard h = listen(e, 24000);
+        QCOMPARE(e.durationMs(), 3000);
+        e.seek(2000);
+        h = listen(e, -1, h);
+        QVERIFY(h.finished);
+        QVERIFY2(qAbs(h.frames - 72000) < 64, qPrintable(QString::number(h.frames)));
+        QVERIFY(server.calls.contains(QStringLiteral("stream so1")));
+    }
+};
+
+QTEST_GUILESS_MAIN(EngineTest)
+#include "engine_test.moc"

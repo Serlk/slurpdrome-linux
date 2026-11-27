@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Slurpdrome
+GenericName=Music Player
+GenericName[ru]=Музыкальный плеер
+Comment=A music player for your Navidrome server
+Comment[ru]=Музыкальный плеер для вашего сервера Navidrome
+Exec=slurpdrome
+Icon=io.github.serlk.slurpdrome
+Categories=AudioVideo;Audio;Player;Qt;
+Keywords=music;navidrome;subsonic;player;
+StartupWMClass=io.github.serlk.slurpdrome
+X-Purism-FormFactor=Workstation;Mobile;

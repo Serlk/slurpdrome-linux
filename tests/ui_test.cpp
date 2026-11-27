@@ -1,0 +1,895 @@
+// The whole application against the in-process fake server, with the real QML UI rendered
+// offscreen: sync, keyboard navigation, playback with a gapless change of track, failover to
+// another source, queue editing, restoring the queue. Screenshots land in <build>/screens.
+#include "app.h"
+#include "data/database.h"
+#include "data/library.h"
+#include "data/lyrics.h"
+#include "data/mixes.h"
+#include "data/smart.h"
+#include "data/offline.h"
+#include "data/sync.h"
+#include "fakeserver.h"
+#include "player/engine.h"
+#include "player/output.h"
+#include "player/player.h"
+#include "settings.h"
+#include <QDir>
+#include <QElapsedTimer>
+#include <QPointingDevice>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTranslator>
+
+static QStringList g_warnings;
+static QtMessageHandler g_previous = nullptr;
+static void collect(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
+{
+    if (type == QtWarningMsg || type == QtCriticalMsg)
+        g_warnings << msg;
+    if (g_previous)
+        g_previous(type, ctx, msg);
+}
+
+class UiTest : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir m_dir;
+    FakeServer m_good;   // has the audio files
+    FakeServer m_bad;    // same catalogue, but every stream is a 404
+    std::unique_ptr<App> m_app;
+    std::unique_ptr<QQmlApplicationEngine> m_qml;
+    QQuickWindow *m_win = nullptr;
+    QString m_tone;
+
+    Source source(const QString &id, const FakeServer &server)
+    {
+        const Credentials c = Credentials::create(server.url(), QStringLiteral("demo"), QStringLiteral("demo"));
+        Source s;
+        s.id = id;
+        s.name = id == QLatin1String("s1") ? QStringLiteral("Flaky") : QStringLiteral("Solid");
+        s.baseUrl = c.baseUrl;
+        s.username = c.username;
+        s.token = c.token;
+        s.salt = c.salt;
+        return s;
+    }
+    QVariant js(const QString &code)
+    {
+        QQmlExpression e(qmlContext(m_win), m_win, code);
+        const QVariant v = e.evaluate();
+        if (e.hasError())
+            qWarning() << "js error:" << e.error().toString();
+        return v;
+    }
+    void shot(const QString &name)
+    {
+        QTest::qWait(250);   // transitions, asynchronous covers
+        QDir().mkpath(QStringLiteral(SCREENS));
+        QVERIFY(m_win->grabWindow().save(QStringLiteral(SCREENS "/%1.png").arg(name)));
+    }
+    // Plays the role of the sound card: pulls audio in real time until the condition holds.
+    template <typename Cond> bool listenUntil(Cond done, int timeoutMs = 15000)
+    {
+        std::vector<float> buf(960);
+        QElapsedTimer t;
+        t.start();
+        qint64 frames = 0;
+        while (!done()) {
+            if (t.elapsed() > timeoutMs) {
+                qWarning() << "listenUntil timed out: audible" << m_app->engine()->audibleToken() << "engine pos"
+                           << m_app->engine()->positionMs() << "buffering" << m_app->engine()->buffering() << "player index"
+                           << m_app->player()->index() << "pos" << m_app->player()->position() << "playing"
+                           << m_app->player()->playing() << "error" << m_app->player()->error() << "good" << m_good.calls
+                           << "bad" << m_bad.calls;
+                return false;
+            }
+            if (frames * 1000 / 48000 <= t.elapsed())
+                frames += 480, m_app->engine()->render(buf.data(), 480);
+            else
+                QTest::qWait(2);
+            QCoreApplication::processEvents();
+        }
+        return true;
+    }
+    void startApp()
+    {
+        m_app = std::make_unique<App>(App::Paths::under(m_dir.path()), nullptr);
+        QVERIFY2(m_app->ok(), qPrintable(m_app->startupError()));
+    }
+    void startUi()
+    {
+        m_qml = std::make_unique<QQmlApplicationEngine>();
+        m_app->expose(m_qml.get());
+        m_qml->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
+        QVERIFY(!m_qml->rootObjects().isEmpty());
+        m_win = qobject_cast<QQuickWindow *>(m_qml->rootObjects().constFirst());
+        QVERIFY(m_win);
+        QVERIFY(QTest::qWaitForWindowExposed(m_win));
+        m_win->requestActivate();
+        QTest::qWait(100);
+    }
+    void stopAll()
+    {
+        QTest::qWait(300);   // let background pings to the in-process server finish
+        m_qml.reset();
+        m_win = nullptr;
+        m_app.reset();
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        m_tone = m_dir.filePath(QStringLiteral("tone.flac"));
+        if (QProcess::execute(QStringLiteral("ffmpeg"),
+                              {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"), QStringLiteral("lavfi"),
+                               QStringLiteral("-i"), QStringLiteral("sine=frequency=440:duration=1"), QStringLiteral("-y"), m_tone}) != 0)
+            QSKIP("the ffmpeg command-line tool is needed to generate a test tone");
+        for (int n = 0; n < m_good.songCount(); ++n)
+            m_good.files.insert(QStringLiteral("so%1").arg(n), m_tone);
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
+        g_previous = qInstallMessageHandler(collect);
+        static QTranslator en;
+        if (en.load(QStringLiteral(":/i18n/slurpdrome_en.qm")))
+            QCoreApplication::installTranslator(&en);
+        startApp();
+        m_app->settings()->setAutoplay(false);   // the first tests look at plain queues; radio has its own test
+    }
+
+    void firstRunShowsTheWelcome()
+    {
+        startUi();
+        QCOMPARE(js(QStringLiteral("stack.currentItem.empty")).toBool(), true);
+        shot(QStringLiteral("01-welcome"));
+        // Enter on the focused "Add a server" button opens the login form
+        QTest::keyClick(m_win, Qt::Key_Return);
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        shot(QStringLiteral("02-add-server"));
+    }
+
+    void wrongPasswordIsShownAndRightOneSyncs()
+    {
+        QSignalSpy rejected(m_app.get(), &App::serverRejected);
+        m_app->addServer(m_bad.url(), QStringLiteral("demo"), QStringLiteral("wrong"));
+        QVERIFY(rejected.wait(10000));
+        QVERIFY(rejected.at(0).at(0).toString().contains(QStringLiteral("Wrong username")));
+        QCOMPARE(m_app->sources()->count(), 0);
+
+        QSignalSpy synced(m_app->sync(), &SyncManager::libraryChanged);
+        m_app->addServer(m_bad.url(), QStringLiteral("demo"), QStringLiteral("demo"), QStringLiteral("Flaky"));
+        QVERIFY(synced.wait(20000));
+        QCOMPARE(m_app->sources()->count(), 1);
+        QCOMPARE(m_app->library()->songCount(), 60);
+        // the login form closed itself; home now has content
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        QCOMPARE(js(QStringLiteral("stack.currentItem.empty")).toBool(), false);
+
+        // a second server with the same catalogue: merged, not doubled
+        m_app->sources()->upsert(source(QStringLiteral("s2"), m_good));
+        m_app->sync()->sync();
+        QVERIFY(synced.wait(20000));
+        QCOMPARE(m_app->library()->songCount(), 60);
+        QCOMPARE(m_app->library()->albumCount(), 12);
+        shot(QStringLiteral("03-home"));
+    }
+
+    void libraryTabsAndFilter()
+    {
+        js(QStringLiteral("go(1)"));
+        QTRY_COMPARE(js(QStringLiteral("stack.currentItem.tab")).toInt(), 0);
+        shot(QStringLiteral("04-library-albums"));
+        js(QStringLiteral("stack.currentItem.tab = 1"));
+        shot(QStringLiteral("05-library-artists"));
+        js(QStringLiteral("stack.currentItem.tab = 2"));
+        shot(QStringLiteral("06-library-tracks"));
+        js(QStringLiteral("stack.currentItem.tab = 4"));
+        shot(QStringLiteral("07-library-playlists"));
+    }
+
+    void albumPlaysFromTheKeyboardAndJoinsTracks()
+    {
+        js(QStringLiteral("openAlbum('s1~al0_0')"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        QTest::qWait(200);
+        Player *p = m_app->player();
+        QTest::keyClick(m_win, Qt::Key_Down);     // second track
+        QTest::keyClick(m_win, Qt::Key_Return);
+        QTRY_VERIFY(p->playing());
+        QCOMPARE(p->count(), 5);
+        QCOMPARE(p->index(), 1);
+        QCOMPARE(p->current().value(QStringLiteral("title")).toString(), QStringLiteral("Song 1"));
+        // s1 (first in the order) answers 404 for every stream: the copy on s2 is used instead
+        QVERIFY(listenUntil([&] { return p->position() > 300; }));
+        QVERIFY(m_good.calls.contains(QStringLiteral("stream so1")));
+        QVERIFY2(p->error().isEmpty(), qPrintable(p->error()));
+        // the file is on the device by now: the seek bar knows it, and gets the loudness profile
+        QTRY_COMPARE_WITH_TIMEOUT(p->loaded(), 1.0, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(p->waveform().size(), 160, 3000);
+        shot(QStringLiteral("08-album-playing"));
+        // the one-second tone ends: the next track follows without a gap
+        QVERIFY(listenUntil([&] { return p->index() == 2; }));
+        QVERIFY(p->playing());
+        QVERIFY(p->position() < 600);
+        QCOMPARE(p->duration(), 1000);
+        QTRY_VERIFY(m_good.calls.contains(QStringLiteral("scrobble so2 submission=false")));   // "now playing"
+    }
+
+    void hotkeys()
+    {
+        Player *p = m_app->player();
+        QTest::keyClick(m_win, Qt::Key_Space);
+        QTRY_VERIFY(!p->playing());
+        QTest::keyClick(m_win, Qt::Key_K);
+        QTRY_VERIFY(p->playing());
+        QTest::keyClick(m_win, Qt::Key_N);
+        QTRY_COMPARE(p->index(), 3);
+        QTest::keyClick(m_win, Qt::Key_BracketLeft);
+        QTRY_COMPARE(p->index(), 2);
+        QTest::keyClick(m_win, Qt::Key_R);
+        QTRY_COMPARE(p->repeat(), int(Player::RepeatAll));
+        QTest::keyClick(m_win, Qt::Key_R);
+        QTest::keyClick(m_win, Qt::Key_R);
+        QTRY_COMPARE(p->repeat(), int(Player::RepeatOff));
+        // F stars the current track here and on the servers that have it
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        QTest::keyClick(m_win, Qt::Key_F);
+        QTRY_VERIFY(p->current().value(QStringLiteral("starred")).toBool());
+        QTRY_VERIFY(m_good.calls.contains(QStringLiteral("star so2")));
+        QTRY_VERIFY(m_bad.calls.contains(QStringLiteral("star so2")));
+        QTest::keyClick(m_win, Qt::Key_F);
+        QTRY_VERIFY(!p->current().value(QStringLiteral("starred")).toBool());
+
+        QTest::keyClick(m_win, Qt::Key_V);
+        QTRY_VERIFY(js(QStringLiteral("playerSheet.shown")).toBool());
+        shot(QStringLiteral("09-player"));
+        QTest::keyClick(m_win, Qt::Key_Q);
+        QTRY_VERIFY(js(QStringLiteral("playerSheet.queueShown")).toBool());
+        shot(QStringLiteral("10-queue"));
+        QTest::keyClick(m_win, Qt::Key_Escape);
+        QTRY_VERIFY(!js(QStringLiteral("playerSheet.shown")).toBool());
+        QTest::keyClick(m_win, Qt::Key_Question);
+        QTRY_VERIFY(js(QStringLiteral("helpSheet.shown")).toBool());
+        shot(QStringLiteral("11-help"));
+        QTest::keyClick(m_win, Qt::Key_Escape);
+        QTRY_VERIFY(!js(QStringLiteral("helpSheet.shown")).toBool());
+    }
+
+    // What was found by hand on the phone: a finger's tap must open the thing (not its menu), a
+    // long press opens the menu, and nothing under the open player may react to a press on it.
+    void touchGoesWhereItIsAimed()
+    {
+        static QPointingDevice *finger = QTest::createTouchDevice();
+        Player *p = m_app->player();
+        js(QStringLiteral("playerSheet.close()"));
+        js(QStringLiteral("go(1)"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        QTest::qWait(400);
+        const QPoint card(90, 300);   // the first album in the grid
+        QTest::touchEvent(m_win, finger).press(1, card, m_win);
+        QTest::qWait(60);
+        QTest::touchEvent(m_win, finger).release(1, card, m_win);
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        QVERIFY(!js(QStringLiteral("actionSheet.shown")).toBool());
+        js(QStringLiteral("back()"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        QTest::qWait(400);
+        QTest::touchEvent(m_win, finger).press(1, card, m_win);
+        QTest::qWait(1100);
+        QTest::touchEvent(m_win, finger).release(1, card, m_win);
+        QTRY_VERIFY(js(QStringLiteral("actionSheet.shown")).toBool());
+        QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        shot(QStringLiteral("19-actions"));
+        // a tap outside the sheet closes it and does nothing else
+        QTest::touchEvent(m_win, finger).press(1, QPoint(360, 40), m_win);
+        QTest::touchEvent(m_win, finger).release(1, QPoint(360, 40), m_win);
+        QTRY_VERIFY(!js(QStringLiteral("actionSheet.shown")).toBool());
+        QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+
+        // the open player: every press stays in it
+        js(QStringLiteral("playerSheet.open(false)"));
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.progress")).toDouble(), 1.0);
+        const bool wasPlaying = p->playing();
+        const int index = p->index(), count = p->count();
+        const QPoint play = m_win->contentItem()->mapFromItem(
+            m_win->findChild<QQuickItem *>(QStringLiteral("playButton")), QPointF(36, 36)).toPoint();
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.queue")).toDouble(), 0.0);   // the queue panel is down
+        QTest::touchEvent(m_win, finger).press(1, play, m_win);
+        QTest::qWait(40);
+        QTest::touchEvent(m_win, finger).release(1, play, m_win);
+        QTRY_COMPARE(p->playing(), !wasPlaying);
+        // the artwork, the empty margins, the gap under the header — not the "artist · album" line,
+        // which is a link to the album on purpose
+        for (const QPoint &spot : {QPoint(360, 250), QPoint(690, 300), QPoint(30, 300), QPoint(40, 600), QPoint(680, 600)}) {
+            QTest::touchEvent(m_win, finger).press(1, spot, m_win);
+            QTest::qWait(40);
+            QTest::touchEvent(m_win, finger).release(1, spot, m_win);
+            QTest::qWait(120);
+        }
+        QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        QCOMPARE(js(QStringLiteral("tab")).toInt(), 1);
+        QVERIFY(!js(QStringLiteral("actionSheet.shown")).toBool());
+        QCOMPARE(p->index(), index);
+        QCOMPARE(p->count(), count);
+        if (p->playing() != wasPlaying)
+            p->toggle();
+
+        // dragging the artwork sideways turns the page to the next track, and back
+        p->pause();   // the one-second test tones must not change the track by themselves meanwhile
+        QVERIFY(p->index() + 1 < p->count());
+        const int from = p->index();
+        QTest::touchEvent(m_win, finger).press(1, QPoint(520, 250), m_win);
+        for (int x = 520; x > 180; x -= 40) {
+            QTest::touchEvent(m_win, finger).move(1, QPoint(x, 250), m_win);
+            QTest::qWait(16);
+        }
+        QTest::touchEvent(m_win, finger).release(1, QPoint(180, 250), m_win);
+        QTRY_COMPARE(p->index(), from + 1);
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.shown")).toBool(), true);
+        QTest::qWait(400);
+        QTest::touchEvent(m_win, finger).press(1, QPoint(200, 250), m_win);
+        for (int x = 200; x < 540; x += 40) {
+            QTest::touchEvent(m_win, finger).move(1, QPoint(x, 250), m_win);
+            QTest::qWait(16);
+        }
+        QTest::touchEvent(m_win, finger).release(1, QPoint(540, 250), m_win);
+        QTRY_COMPARE(p->index(), from);
+        QTest::qWait(400);
+
+        // pulling the bar up with a finger opens the player; a flick down closes it
+        js(QStringLiteral("playerSheet.close()"));
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.progress")).toDouble(), 0.0);
+        const int barY = m_win->height() - 58 - 32;
+        QTest::touchEvent(m_win, finger).press(1, QPoint(200, barY), m_win);
+        for (int y = barY; y > 150; y -= 40) {
+            QTest::touchEvent(m_win, finger).move(1, QPoint(200, y), m_win);
+            QTest::qWait(16);
+        }
+        QVERIFY(js(QStringLiteral("playerSheet.progress")).toDouble() > 0.5);   // it follows the finger
+        QTest::touchEvent(m_win, finger).release(1, QPoint(200, 150), m_win);
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.progress")).toDouble(), 1.0);
+        QVERIFY(js(QStringLiteral("playerSheet.shown")).toBool());
+        QTest::touchEvent(m_win, finger).press(1, QPoint(200, 30), m_win);
+        for (int y = 30; y < 500; y += 60) {
+            QTest::touchEvent(m_win, finger).move(1, QPoint(200, y), m_win);
+            QTest::qWait(16);
+        }
+        QTest::touchEvent(m_win, finger).release(1, QPoint(200, 500), m_win);
+        QTRY_COMPARE(js(QStringLiteral("playerSheet.progress")).toDouble(), 0.0);
+        QVERIFY(!js(QStringLiteral("playerSheet.shown")).toBool());
+        if (wasPlaying && !p->playing())
+            p->play();   // as the next test expects to find it
+    }
+
+    void queueEditing()
+    {
+        Player *p = m_app->player();
+        const QString playing = p->current().value(QStringLiteral("id")).toString();
+        QCOMPARE(p->index(), 2);
+        p->move(2, 0);
+        QCOMPARE(p->index(), 0);
+        QCOMPARE(p->current().value(QStringLiteral("id")).toString(), playing);
+        p->removeAt(1);
+        QCOMPARE(p->count(), 4);
+        QCOMPARE(p->index(), 0);
+        p->enqueue({QStringLiteral("s1~so30")});
+        p->playNext({QStringLiteral("s1~so40")});
+        QCOMPARE(p->count(), 6);
+        QCOMPARE(p->data(p->QAbstractListModel::index(1), Player::TitleRole).toString(), QStringLiteral("Song 40"));
+        QCOMPARE(p->data(p->QAbstractListModel::index(5), Player::TitleRole).toString(), QStringLiteral("Song 30"));
+        // what was lined up to follow changed: the inserted track is what comes next
+        QVERIFY(listenUntil([&] { return p->index() == 1; }));
+        QCOMPARE(p->current().value(QStringLiteral("title")).toString(), QStringLiteral("Song 40"));
+
+        p->setShuffle(true);
+        QCOMPARE(p->index(), 1);
+        QCOMPARE(p->current().value(QStringLiteral("title")).toString(), QStringLiteral("Song 40"));
+        p->setShuffle(false);
+        QCOMPARE(p->data(p->QAbstractListModel::index(5), Player::TitleRole).toString(), QStringLiteral("Song 30"));
+        QCOMPARE(p->current().value(QStringLiteral("title")).toString(), QStringLiteral("Song 40"));
+
+        // the last track ends: playback stops, the queue stays
+        p->jumpTo(5);
+        QVERIFY(listenUntil([&] { return !p->playing(); }));
+        QCOMPARE(p->index(), 5);
+        QCOMPARE(p->count(), 6);
+        // with "repeat all" it would have wrapped around
+        p->setRepeat(Player::RepeatAll);
+        p->play();
+        QVERIFY(listenUntil([&] { return p->index() == 0 && p->playing(); }));
+        p->setRepeat(Player::RepeatOff);
+        p->pause();
+    }
+
+    void searchByTyping()
+    {
+        QTest::keyClick(m_win, Qt::Key_Slash);
+        QTRY_COMPARE(js(QStringLiteral("tab")).toInt(), 2);
+        QTest::qWait(150);
+        for (const QChar c : QStringLiteral("ALBUM 1.2"))
+            QTest::keyClick(m_win, c.toLatin1());
+        QTRY_COMPARE(js(QStringLiteral("stack.currentItem.query")).toString().toLower(), QStringLiteral("album 1.2"));
+        QTest::qWait(200);
+        shot(QStringLiteral("12-search"));
+        // typing letters into the field must not have triggered the player shortcuts
+        QVERIFY(!m_app->player()->playing());
+        QCOMPARE(m_app->player()->repeat(), int(Player::RepeatOff));
+    }
+
+    void settingsPage()
+    {
+        js(QStringLiteral("go(3)"));
+        shot(QStringLiteral("13-settings"));
+        // a setting opens as a drop-down list: Enter opens, arrows move, Enter picks
+        auto *theme = m_win->findChild<QQuickItem *>(QStringLiteral("themeChoice"));
+        QVERIFY(theme);
+        theme->forceActiveFocus();
+        QTest::qWait(100);
+        QCOMPARE(m_app->settings()->theme(), 0);
+        QTest::keyClick(m_win, Qt::Key_Return);
+        QTest::qWait(200);
+        shot(QStringLiteral("17-dropdown"));
+        QCOMPARE(m_app->settings()->theme(), 0);          // opening changes nothing
+        QTest::keyClick(m_win, Qt::Key_R);                // a player hotkey must not fire meanwhile
+        QCOMPARE(m_app->player()->repeat(), int(Player::RepeatOff));
+        QTest::keyClick(m_win, Qt::Key_Down);
+        QTest::keyClick(m_win, Qt::Key_Down);
+        QTest::keyClick(m_win, Qt::Key_Return);
+        QTRY_COMPARE(m_app->settings()->theme(), 2);
+        QTRY_VERIFY(theme->hasActiveFocus());             // the keyboard is back on the row
+        QTRY_COMPARE(js(QStringLiteral("openLists")).toInt(), 0);
+        QTest::keyClick(m_win, Qt::Key_Return);           // open again, Esc: stays on the page, value kept
+        QTRY_COMPARE(js(QStringLiteral("openLists")).toInt(), 1);
+        QTest::qWait(150);
+        QTest::keyClick(m_win, Qt::Key_Escape);
+        QTRY_COMPARE(js(QStringLiteral("openLists")).toInt(), 0);
+        QCOMPARE(js(QStringLiteral("tab")).toInt(), 3);
+        QCOMPARE(m_app->settings()->theme(), 2);
+        QTest::keyClick(m_win, Qt::Key_Left);             // Left / Right still step without opening
+        QTest::keyClick(m_win, Qt::Key_Left);
+        QTRY_COMPARE(m_app->settings()->theme(), 0);
+        QTranslator ru;
+        if (ru.load(QStringLiteral(":/i18n/slurpdrome_ru.qm"))) {
+            QCoreApplication::installTranslator(&ru);
+            m_qml->retranslate();
+            shot(QStringLiteral("15-settings-ru"));
+            js(QStringLiteral("go(1)"));
+            shot(QStringLiteral("16-library-ru"));
+            QCoreApplication::removeTranslator(&ru);
+            m_qml->retranslate();
+        }
+        js(QStringLiteral("openSmartEditor('')"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        js(QStringLiteral("stack.currentItem.load(stack.currentItem.templates[0].spec)"));
+        shot(QStringLiteral("18-smart-editor"));
+        js(QStringLiteral("back()"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        m_app->settings()->setTheme(1);
+        js(QStringLiteral("go(0)"));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->mixes()->loading() && !m_app->mixes()->list().isEmpty(), 20000);
+        shot(QStringLiteral("14-home-light"));
+        m_app->settings()->setTheme(0);
+    }
+
+    void queueSurvivesARestart()
+    {
+        Player *p = m_app->player();
+        p->jumpTo(3);
+        QVERIFY(listenUntil([&] { return p->position() > 400; }));
+        p->pause();
+        const QString id = p->current().value(QStringLiteral("id")).toString();
+        const qint64 pos = p->position();
+        stopAll();
+        startApp();
+        p = m_app->player();
+        QCOMPARE(p->count(), 6);
+        QCOMPARE(p->index(), 3);
+        QCOMPARE(p->current().value(QStringLiteral("id")).toString(), id);
+        QVERIFY(qAbs(p->position() - pos) < 300);
+        QVERIFY(!p->playing());
+        // "play" resumes where it stopped
+        p->play();
+        QVERIFY(listenUntil([&] { return p->position() > pos + 100; }));
+        QVERIFY(p->position() < 1000);
+        p->pause();
+    }
+
+    void playedTracksComeFromTheCache()
+    {
+        Player *p = m_app->player();
+        // "Song 50" was never played: it is streamed once …
+        m_good.calls.clear();
+        p->playSongs({QStringLiteral("s1~so50")}, 0);
+        QVERIFY(listenUntil([&] { return !p->playing() && p->position() == 0 && m_good.calls.contains(QStringLiteral("stream so50")); }));
+        QVERIFY(m_app->cacheMegabytes() > 0);
+        // … and the second time no server hears about it
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        p->playSongs({QStringLiteral("s1~so50")}, 0);
+        QVERIFY(listenUntil([&] { return p->position() > 300; }));
+        QVERIFY(listenUntil([&] { return !p->playing(); }));
+        QVERIFY(!m_good.calls.contains(QStringLiteral("stream so50")));
+        QVERIFY(!m_bad.calls.contains(QStringLiteral("stream so50")));
+
+        // offline mode: what is on the device plays, anything else is refused without a request
+        m_app->settings()->setOfflineMode(true);
+        m_good.calls.clear();
+        p->playSongs({QStringLiteral("s1~so51")}, 0);
+        QVERIFY(!p->playing());
+        QVERIFY(!p->error().isEmpty());
+        p->playSongs({QStringLiteral("s1~so50")}, 0);
+        QVERIFY(listenUntil([&] { return p->position() > 200; }));
+        QVERIFY(m_good.calls.filter(QStringLiteral("stream")).isEmpty());
+        p->pause();
+        m_app->settings()->setOfflineMode(false);
+
+        m_app->clearCache();
+        QTRY_VERIFY(m_app->cacheMegabytes() < 0.2);   // only the track in the player may remain
+    }
+
+    void downloadsAndOfflineRules()
+    {
+        Downloads *d = m_app->downloads();
+        Player *p = m_app->player();
+        p->clear();
+        const auto count = [](const QString &where) {
+            QSqlDatabase db = Database::get();
+            QSqlQuery q = Database::exec(db, QStringLiteral("SELECT COUNT(*) FROM downloads WHERE ") + where);
+            return q.next() ? q.value(0).toInt() : -1;
+        };
+        // one track by hand; its first server answers 404, the second one has it
+        m_good.calls.clear();
+        d->download({QStringLiteral("s1~so55")});
+        QTRY_COMPARE_WITH_TIMEOUT(d->state(QStringLiteral("s1~so55")), int(Downloads::Done), 15000);
+        QVERIFY(m_good.calls.contains(QStringLiteral("download so55")));
+        QTRY_COMPARE(d->finished(), 1);
+        QVERIFY(d->usedBytes() > 1000);
+
+        // a whole album kept offline
+        d->setPinned(QStringLiteral("album"), QStringLiteral("s1~al2_0"), true);
+        QVERIFY(d->isPinned(QStringLiteral("album"), QStringLiteral("s1~al2_0")));
+        QTRY_COMPARE_WITH_TIMEOUT(count(QStringLiteral("state = 2")), 6, 30000);
+        QTRY_COMPARE(d->pending(), 0);
+
+        // a downloaded track plays from its file: no request at all
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        p->playSongs(m_app->library()->albumSongIds(QStringLiteral("s1~al2_0")), 0);
+        QVERIFY(listenUntil([&] { return p->index() == 1 && p->position() > 200; }));
+        p->pause();
+        QVERIFY(m_good.calls.filter(QStringLiteral("stream")).isEmpty());
+        QVERIFY(m_bad.calls.filter(QStringLiteral("stream")).isEmpty());
+
+        // the rule goes: its tracks go, the one asked for by hand stays
+        d->setPinned(QStringLiteral("album"), QStringLiteral("s1~al2_0"), false);
+        QCOMPARE(count(QStringLiteral("1 = 1")), 1);
+        QCOMPARE(d->state(QStringLiteral("s1~so55")), int(Downloads::Done));
+
+        // favourites, when asked for
+        m_app->library()->setStarred(QStringLiteral("s1~so56"), QStringLiteral("song"), true);
+        QTest::qWait(300);
+        QCOMPARE(d->state(QStringLiteral("s1~so56")), int(Downloads::None));   // off by default
+        m_app->settings()->setAutoDownloadFavorites(true);
+        QTRY_COMPARE_WITH_TIMEOUT(d->state(QStringLiteral("s1~so56")), int(Downloads::Done), 15000);
+        m_app->library()->setStarred(QStringLiteral("s1~so57"), QStringLiteral("song"), true);
+        QTRY_COMPARE_WITH_TIMEOUT(d->state(QStringLiteral("s1~so57")), int(Downloads::Done), 15000);
+        m_app->library()->setStarred(QStringLiteral("s1~so57"), QStringLiteral("song"), false);
+        QTRY_COMPARE(d->state(QStringLiteral("s1~so57")), int(Downloads::None));
+        m_app->settings()->setAutoDownloadFavorites(false);
+        QTRY_COMPARE(d->state(QStringLiteral("s1~so56")), int(Downloads::None));
+
+        // a track no server can deliver ends up as failed, and stays in the list for a retry
+        m_good.files.remove(QStringLiteral("so58"));
+        d->download({QStringLiteral("s1~so58")});
+        QTRY_COMPARE_WITH_TIMEOUT(d->state(QStringLiteral("s1~so58")), int(Downloads::Failed), 15000);
+        QTRY_COMPARE(d->failed(), 1);
+        m_good.files.insert(QStringLiteral("so58"), m_tone);
+        d->retryFailed();
+        QTRY_COMPARE_WITH_TIMEOUT(d->state(QStringLiteral("s1~so58")), int(Downloads::Done), 15000);
+
+        d->deleteAll();
+        QCOMPARE(count(QStringLiteral("1 = 1")), 0);
+        QCOMPARE(d->usedBytes(), 0);
+        QCOMPARE(QDir(m_dir.filePath(QStringLiteral("data/downloads"))).entryList(QDir::Files).size(), 0);
+    }
+
+    void listeningIsLoggedAndTheQueueGoesOn()
+    {
+        Player *p = m_app->player();
+        const auto events = [](const QString &where) {
+            QSqlDatabase db = Database::get();
+            QSqlQuery q = Database::exec(db, QStringLiteral("SELECT COUNT(*) FROM play_events WHERE ") + where);
+            return q.next() ? q.value(0).toInt() : -1;
+        };
+        {
+            QSqlDatabase db = Database::get();
+            Database::exec(db, QStringLiteral("DELETE FROM play_events"));
+        }
+        // an album played to its end with autoplay off: every track is logged as completed, then silence
+        p->playSongs(m_app->library()->albumSongIds(QStringLiteral("s1~al1_1")), 3);
+        QVERIFY(listenUntil([&] { return p->index() == 4; }));
+        QCOMPARE(events(QStringLiteral("completed = 1 AND songId = 's1~so28'")), 1);
+        QVERIFY(listenUntil([&] { return !p->playing(); }));
+        QCOMPARE(p->count(), 5);
+        QCOMPARE(events(QStringLiteral("completed = 1")), 2);
+        // leaving a track early is a skip; a tap of under three seconds is nothing at all
+        p->playSongs(m_app->library()->albumSongIds(QStringLiteral("s1~al1_1")), 0);
+        QVERIFY(listenUntil([&] { return p->position() > 300; }));
+        p->next();
+        QCOMPARE(events(QStringLiteral("skipped = 1")), 0);
+
+        // autoplay: with fewer than three tracks left the queue is continued with similar music
+        m_app->settings()->setAutoplay(true);
+        p->playSongs(m_app->library()->albumSongIds(QStringLiteral("s1~al1_1")), 3);
+        QTRY_VERIFY_WITH_TIMEOUT(p->count() > 5, 15000);
+        const QStringList queue = p->queueIds();
+        QCOMPARE(QSet<QString>(queue.cbegin(), queue.cend()).size(), queue.size());   // nothing twice
+        QVERIFY(listenUntil([&] { return p->index() == 5; }));                        // and it plays on, gaplessly
+        QVERIFY(p->playing());
+        p->pause();
+
+        // the listener's own playlist stops at its end
+        p->playSongs(m_app->library()->playlistSongIds(QStringLiteral("s1~pl1")), 1, false, QStringLiteral("playlist"));
+        QTest::qWait(1500);
+        QCOMPARE(p->count(), 3);
+        // … unless radio is switched on by hand
+        p->setRadio(true);
+        QTRY_VERIFY_WITH_TIMEOUT(p->count() > 3, 15000);
+        p->pause();
+        m_app->settings()->setAutoplay(false);
+    }
+
+    void mixesFollowTheTaste()
+    {
+        QSqlDatabase db = Database::get();
+        // the listener loves Artist 0 (songs 0..19), has skipped Artist 2 (40..59) and never heard Artist 1
+        Database::exec(db, QStringLiteral("DELETE FROM play_events"));
+        Database::exec(db, QStringLiteral("UPDATE songs SET playCount = 0, lastPlayed = 0"));
+        const qint64 now = QDateTime::currentMSecsSinceEpoch(), day = 86400000LL;
+        for (int n = 0; n < 12; ++n)
+            Database::exec(db, QStringLiteral("INSERT INTO play_events (songId, artistId, startedAt, listenedMs, durationMs, skipped, completed) "
+                                              "VALUES (?, 's1~ar0', ?, 180000, 180000, 0, 1)"),
+                           {QStringLiteral("s1~so%1").arg(n), now - (10 + n) * day});
+        for (int n = 40; n < 46; ++n)
+            Database::exec(db, QStringLiteral("INSERT INTO play_events (songId, artistId, startedAt, listenedMs, durationMs, skipped, completed) "
+                                              "VALUES (?, 's1~ar2', ?, 5000, 180000, 1, 0)"),
+                           {QStringLiteral("s1~so%1").arg(n), now - 5 * day});
+        MixEngine::Options opts;
+        opts.online = false;
+        opts.seed = 42;
+        opts.size = 20;
+        const QList<MixEngine::Mix> mixes = MixEngine::build(db, *m_app->sources(), opts);
+        QHash<QString, MixEngine::Mix> byKey;
+        for (const MixEngine::Mix &m : mixes)
+            byKey.insert(m.key, m);
+        QVERIFY(byKey.contains(QStringLiteral("my")));
+        QVERIFY(byKey.contains(QStringLiteral("discovery")));
+        QVERIFY(byKey.contains(QStringLiteral("random")));
+        QVERIFY(byKey.contains(QStringLiteral("artist:s1~ar0")));
+        const auto artistOf = [](const QString &id) { return id.mid(5).toInt() / 20; };
+        const QStringList my = byKey.value(QStringLiteral("my")).songIds;
+        QVERIFY(my.size() >= 12 && my.size() <= 20);
+        QCOMPARE(QSet<QString>(my.cbegin(), my.cend()).size(), my.size());
+        int loved = 0, skipped = 0;
+        for (const QString &id : my) {
+            loved += artistOf(id) == 0;
+            skipped += id.mid(5).toInt() >= 40 && id.mid(5).toInt() < 46;
+        }
+        QVERIFY2(loved >= my.size() / 2, qPrintable(QString::number(loved)));   // mostly what is liked
+        QCOMPARE(skipped, 0);                                                    // never what was skipped
+        // discovery only holds what was never played
+        for (const QString &id : byKey.value(QStringLiteral("discovery")).songIds)
+            QVERIFY2(id.mid(5).toInt() >= 12 && !(id.mid(5).toInt() >= 40 && id.mid(5).toInt() < 46), qPrintable(id));
+
+        // a song mix starts with its seed, repeats nothing and leans to the seed's artist
+        const QStringList instant = MixEngine::instantMix(db, *m_app->sources(), opts, {MixEngine::Seed::Song, QStringLiteral("s1~so25")}, 20);
+        QCOMPARE(instant.constFirst(), QStringLiteral("s1~so25"));
+        QCOMPARE(QSet<QString>(instant.cbegin(), instant.cend()).size(), instant.size());
+        int sameArtist = 0;
+        for (const QString &id : instant)
+            sameArtist += artistOf(id) == 1;
+        QVERIFY2(sameArtist >= 6, qPrintable(QString::number(sameArtist)));
+
+        // more of a mix never repeats what is excluded; an artist skipped twice is avoided by radio
+        QSet<QString> exclude(my.cbegin(), my.cend());
+        for (const QString &id : MixEngine::extend(db, *m_app->sources(), opts, QStringLiteral("my"), exclude, 10))
+            QVERIFY(!exclude.contains(id));
+        const QStringList radio = MixEngine::continueRadio(db, *m_app->sources(), opts,
+            {{QStringLiteral("s1~so3"), false}, {QStringLiteral("s1~so40"), true}, {QStringLiteral("s1~so41"), true}}, {QStringLiteral("s1~so3")}, 15);
+        QVERIFY(!radio.isEmpty());
+        for (const QString &id : radio)
+            QVERIFY2(artistOf(id) != 2 && id != QLatin1String("s1~so3"), qPrintable(id));
+
+        // with the server's "similar songs" the neighbouring artist joins an artist radio
+        opts.online = true;
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        const QStringList online = MixEngine::instantMix(db, *m_app->sources(), opts, {MixEngine::Seed::Artist, QStringLiteral("s1~ar0")}, 20);
+        QVERIFY(m_bad.calls.contains(QStringLiteral("getSimilarSongs2 ar0")));
+        int neighbour = 0;
+        for (const QString &id : online)
+            neighbour += artistOf(id) == 1;
+        QVERIFY2(neighbour >= 3, qPrintable(QString::number(neighbour)));
+
+        // the QML-facing side: the list for the home page, and playing a mix keeps extending it
+        Mixes *m = m_app->mixes();
+        QSignalSpy changed(m, &Mixes::changed);
+        m->refresh(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!m->loading() && !m->list().isEmpty(), 20000);
+        QCOMPARE(m->list().constFirst().toMap().value(QStringLiteral("key")).toString(), QStringLiteral("my"));
+        Player *p = m_app->player();
+        m_app->settings()->setMixSize(25);
+        m->refresh(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!m->loading(), 20000);
+        m->play(QStringLiteral("my"));
+        QVERIFY(p->playing());
+        QCOMPARE(p->context(), QStringLiteral("mix:my"));
+        const int before = p->count();
+        p->jumpTo(before - 2);
+        QTRY_VERIFY_WITH_TIMEOUT(p->count() > before, 15000);
+        p->pause();
+    }
+
+    void smartPlaylistsInTheLibrary()
+    {
+        Library *lib = m_app->library();
+        const QString id = lib->saveSmartPlaylist(QString(), QStringLiteral("Old jazz"),
+            QStringLiteral(R"({"matchAll":true,"rules":[{"field":"GENRE","op":"IS","value":"jazz"},{"field":"YEAR","op":"LT","value":"1992"}],"sort":"TITLE","limit":0})"));
+        QVERIFY(id.toLongLong() > 0);
+        // FakeServer: even album numbers are Jazz, years are 1990 + album number → albums x.0 (1990)
+        const QStringList ids = lib->smartSongIds(id);
+        QCOMPARE(ids.size(), 15);
+        QCOMPARE(lib->smartMatchCount(lib->smartPlaylist(id).value(QStringLiteral("spec")).toString()), 15);
+        LibraryModel songs;
+        songs.setKind(QStringLiteral("smartSongs"));
+        songs.setArg(id);
+        songs.componentComplete();
+        QCOMPARE(songs.count(), 15);
+        LibraryModel lists;
+        lists.setKind(QStringLiteral("playlists"));
+        lists.componentComplete();
+        QCOMPARE(lists.count(), 3);   // the smart one first, then the two servers' own
+        QCOMPARE(lists.get(0).value(QStringLiteral("type")).toString(), QStringLiteral("smart"));
+        QCOMPARE(lists.get(0).value(QStringLiteral("id")).toString(), QStringLiteral("smart~") + id);
+        QCOMPARE(lists.get(1).value(QStringLiteral("type")).toString(), QStringLiteral("playlist"));
+        QCOMPARE(lib->smartTemplates().size(), 6);
+        QVERIFY(lib->smartFields().size() >= 15);
+
+        // kept offline: exactly the tracks the rules select are fetched, and dropped with the playlist
+        Downloads *d = m_app->downloads();
+        d->setPinned(QStringLiteral("smart"), id, true);
+        QTRY_COMPARE_WITH_TIMEOUT(d->finished(), 15, 60000);
+        lib->deleteSmartPlaylist(id);
+        d->reconcile();
+        QTRY_COMPARE(d->finished(), 0);
+        QVERIFY(lib->smartPlaylist(id).isEmpty());
+    }
+
+    void lyricsRatingsSleepAndPlaylists()
+    {
+        Player *p = m_app->player();
+        Library *lib = m_app->library();
+        m_app->settings()->setAutoplay(false);
+
+        // ---- lyrics: fetched once someone wants them, the sung line follows the position ----
+        Lyrics *ly = m_app->lyrics();
+        QCOMPARE(Lyrics::parseLrc(QStringLiteral("[00:01.50]a\n[00:03]b\n[01:02.345][00:00.5]c")).size(), 4);
+        QCOMPARE(Lyrics::lineAt({0, 400, 800}, 399), 0);
+        QCOMPARE(Lyrics::lineAt({100, 400}, 50), -1);
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        p->playSongs({QStringLiteral("s1~so20"), QStringLiteral("s1~so21"), QStringLiteral("s1~so59")}, 0, false, QStringLiteral("playlist"));
+        QVERIFY(!ly->available());
+        QVERIFY(m_bad.calls.filter(QStringLiteral("getLyrics")).isEmpty());   // nobody is looking: nothing is asked
+        ly->setWanted(true);
+        QTRY_VERIFY_WITH_TIMEOUT(ly->available(), 10000);
+        QVERIFY(ly->synced());
+        QCOMPARE(ly->lines().size(), 3);
+        QCOMPARE(ly->lines().at(1).toMap().value(QStringLiteral("v")).toString(), QStringLiteral("Вторая строка"));
+        QVERIFY(listenUntil([&] { return p->position() > 500; }));
+        QCOMPARE(ly->current(), 1);
+        QVERIFY(listenUntil([&] { return p->position() > 850 || p->index() == 1; }));
+
+        // ---- sleep: "when this track ends" stops at the boundary, with the next track loaded ----
+        QVERIFY(listenUntil([&] { return p->index() == 1 && p->position() > 100; }));
+        p->sleepAfterThisTrack();
+        QVERIFY(p->sleepAtEndOfTrack());
+        QVERIFY(listenUntil([&] { return !p->playing(); }));
+        QCOMPARE(p->index(), 2);
+        QVERIFY(p->position() < 200);
+        QVERIFY(!p->sleepAtEndOfTrack());
+        // a timer in minutes counts down and can be cancelled
+        p->sleepIn(30);
+        QVERIFY(p->sleepRemaining() > 29 * 60 && p->sleepRemaining() <= 30 * 60);
+        p->cancelSleep();
+        QCOMPARE(p->sleepRemaining(), 0);
+        // the last track has no lyrics: that is an answer too, and it is remembered
+        QTRY_VERIFY_WITH_TIMEOUT(!ly->loading(), 10000);
+        QVERIFY(!ly->available());
+        ly->setWanted(false);
+
+        // ---- ratings go to every server that has the track ----
+        m_good.calls.clear();
+        m_bad.calls.clear();
+        lib->setRating(QStringLiteral("s1~so21"), 4);
+        QCOMPARE(lib->rating(QStringLiteral("s1~so21")), 4);
+        QCOMPARE(lib->rating(QStringLiteral("s2~so21")), 4);
+        QTRY_VERIFY(m_good.calls.contains(QStringLiteral("setRating so21 4")));
+        QTRY_VERIFY(m_bad.calls.contains(QStringLiteral("setRating so21 4")));
+
+        // ---- server playlists: create, add, remove, rename, delete ----
+        QSignalSpy done(lib, &Library::playlistDone);
+        lib->createPlaylist(QStringLiteral("Road trip"), {QStringLiteral("s1~so30"), QStringLiteral("s1~so31")});
+        QVERIFY(done.wait(10000));
+        QVERIFY2(done.at(0).at(0).toBool(), qPrintable(done.at(0).at(1).toString()));
+        const QString pl = done.at(0).at(2).toString();
+        QVERIFY(pl.startsWith(QStringLiteral("s1~pl")));
+        QCOMPARE(lib->playlist(pl).value(QStringLiteral("title")).toString(), QStringLiteral("Road trip"));
+        QCOMPARE(lib->playlistSongIds(pl), (QStringList{QStringLiteral("s1~so30"), QStringLiteral("s1~so31")}));
+        done.clear();
+        lib->addToPlaylist(pl, {QStringLiteral("s2~so32")});   // a copy from the other server is mapped to this one
+        QVERIFY(done.wait(10000));
+        QCOMPARE(lib->playlistSongIds(pl).size(), 3);
+        QCOMPARE(lib->playlistSongIds(pl).constLast(), QStringLiteral("s1~so32"));
+        done.clear();
+        lib->removeFromPlaylist(pl, 0);
+        QVERIFY(done.wait(10000));
+        QCOMPARE(lib->playlistSongIds(pl), (QStringList{QStringLiteral("s1~so31"), QStringLiteral("s1~so32")}));
+        done.clear();
+        lib->renamePlaylist(pl, QStringLiteral("Long road"));
+        QVERIFY(done.wait(10000));
+        QCOMPARE(lib->playlist(pl).value(QStringLiteral("title")).toString(), QStringLiteral("Long road"));
+        done.clear();
+        lib->deletePlaylist(pl);
+        QVERIFY(done.wait(10000));
+        QVERIFY(lib->playlist(pl).isEmpty());
+
+        // ---- genres and the artist's most played ----
+        LibraryModel genres;
+        genres.setKind(QStringLiteral("genres"));
+        genres.componentComplete();
+        QCOMPARE(genres.count(), 2);
+        LibraryModel jazz;
+        jazz.setKind(QStringLiteral("genreSongs"));
+        jazz.setArg(QStringLiteral("Jazz"));
+        jazz.componentComplete();
+        QCOMPARE(jazz.count(), 30);
+        p->pause();
+    }
+
+    void removingASourceDropsItsShare()
+    {
+        m_app->removeSource(QStringLiteral("s2"));
+        QCOMPARE(m_app->sources()->count(), 1);
+        QCOMPARE(m_app->library()->songCount(), 60);   // s1 still has everything
+        m_app->removeSource(m_app->sources()->all().constFirst().id);
+        QCOMPARE(m_app->library()->songCount(), 0);
+    }
+
+    void noQmlWarnings()
+    {
+        stopAll();
+        QStringList real;
+        for (const QString &w : std::as_const(g_warnings)) {
+            // expected noise: the servers answering 404, covers of removed sources
+            // "DelegateModel::cancel" is Qt's own: it says so when a list's model shrinks while rows
+            // are still being created, and then carries on correctly
+            if (w.contains(QLatin1String("cannot open")) || w.contains(QLatin1String("Failed to get image from provider"))
+                || w.contains(QLatin1String("failed:")) || w.contains(QLatin1String("DelegateModel::cancel")))
+                continue;
+            real << w;
+        }
+        QVERIFY2(real.isEmpty(), qPrintable(real.join(QLatin1Char('\n'))));
+    }
+};
+
+QTEST_MAIN(UiTest)
+#include "ui_test.moc"

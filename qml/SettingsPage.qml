@@ -1,0 +1,316 @@
+import QtQuick
+
+// Sources, synchronisation, playback and appearance.
+FocusScope {
+    id: page
+    readonly property var rates: [0, 320, 192, 128, 96]
+    readonly property var qualityNames: [qsTr("Original"), "Opus 320", "Opus 192", "Opus 128", "Opus 96"]
+    property real cacheMb: app.cacheMegabytes()
+    function refreshStorage() { cacheMb = app.cacheMegabytes() }
+    function megabytes(mb) { return mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB" }
+    Connections {
+        target: player
+        function onCurrentChanged() { page.refreshStorage() }
+    }
+
+    PageHeader {
+        id: header
+        width: parent.width
+        title: qsTr("Settings")
+        IconButton { icon: "list"; label: qsTr("Keyboard shortcuts"); onClicked: win.showHelp() }
+    }
+    Flickable {
+        id: scroll
+        anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        contentHeight: body.height + 24 + win.bottomInset
+        clip: true
+        // keep the control that has the keyboard focus in view
+        function reveal(item) {
+            var y = item.mapToItem(body, 0, 0).y
+            if (y < contentY) contentY = Math.max(0, y - 8)
+            else if (y + item.height > contentY + height) contentY = y + item.height - height + 8
+        }
+        Connections {
+            target: win
+            function onActiveFocusItemChanged() {
+                var it = win.activeFocusItem
+                for (var p = it; p; p = p.parent)
+                    if (p === body) { scroll.reveal(it); return }
+            }
+        }
+
+        Column {
+            id: body
+            width: scroll.width
+
+            Text { x: Theme.pad; height: 34; verticalAlignment: Text.AlignBottom; text: qsTr("Servers"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Repeater {
+                model: sources.list
+                Item {
+                    id: sourceRow
+                    required property var modelData
+                    width: body.width
+                    height: 60
+                    Column {
+                        anchors { left: parent.left; leftMargin: Theme.pad; right: removeButton.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        spacing: 2
+                        Text { width: parent.width; text: sourceRow.modelData.name; color: Theme.text; font.pixelSize: Theme.body; elide: Text.ElideRight }
+                        Text {
+                            width: parent.width
+                            text: sourceRow.modelData.username + " @ " + sourceRow.modelData.baseUrl
+                            color: Theme.textDim
+                            font.pixelSize: Theme.small + 1
+                            elide: Text.ElideMiddle
+                        }
+                    }
+                    TextButton {
+                        id: removeButton
+                        anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                        danger: true
+                        icon: "trash"
+                        text: armed ? qsTr("Really remove?") : qsTr("Remove")
+                        // removing drops this server's part of the library: ask twice
+                        property bool armed: false
+                        onClicked: { if (armed) app.removeSource(sourceRow.modelData.id); else armed = true }
+                        onActiveFocusChanged: if (!activeFocus) armed = false
+                    }
+                }
+            }
+            Item {
+                width: body.width
+                height: 56
+                Row {
+                    x: Theme.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    TextButton {
+                        id: addButton
+                        focus: true
+                        primary: sources.count === 0
+                        icon: "plus"
+                        text: qsTr("Add a server")
+                        onClicked: win.openAddServer()
+                        KeyNavigation.right: syncButton
+                    }
+                    TextButton {
+                        id: syncButton
+                        visible: sources.count > 0
+                        icon: "sync"
+                        text: sync.running ? qsTr("Stop") : qsTr("Synchronise now")
+                        onClicked: sync.running ? sync.cancel() : sync.sync()
+                    }
+                }
+            }
+            Text {
+                x: Theme.pad
+                width: body.width - 2 * Theme.pad
+                visible: sources.count > 0
+                bottomPadding: 8
+                wrapMode: Text.WordWrap
+                color: sync.error !== "" && !sync.running ? Theme.danger : Theme.textDim
+                font.pixelSize: Theme.small + 1
+                text: sync.running ? sync.stage + (sync.done > 0 ? " · " + sync.done + (sync.total > 0 ? " / " + sync.total : "") : "")
+                    : sync.error !== "" ? sync.error
+                    : sync.lastSync > 0 ? qsTr("Last synchronised %1").arg(Qt.formatDateTime(new Date(sync.lastSync), Qt.locale().dateTimeFormat(Locale.ShortFormat)))
+                    : qsTr("Not synchronised yet")
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Synchronise automatically")
+                property var hours: [0, 6, 12, 24, 72]
+                names: [qsTr("Never"), qsTr("Every 6 hours"), qsTr("Every 12 hours"), qsTr("Daily"), qsTr("Every 3 days")]
+                index: Math.max(0, hours.indexOf(settings.autoSyncHours))
+                onPicked: (i) => settings.autoSyncHours = hours[i]
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Streaming"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Choice {
+                width: body.width
+                label: qsTr("Quality on Wi-Fi")
+                hint: qsTr("Applies from the next track")
+                names: page.qualityNames
+                index: Math.max(0, page.rates.indexOf(settings.maxBitRate))
+                onPicked: (i) => settings.maxBitRate = page.rates[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Quality on mobile data")
+                hint: qsTr("When the network is metered")
+                names: page.qualityNames
+                index: Math.max(0, page.rates.indexOf(settings.maxBitRateMobile))
+                onPicked: (i) => settings.maxBitRateMobile = page.rates[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Stream cache")
+                hint: qsTr("Played tracks stay on the device; the oldest go first")
+                property var sizes: [0, 512, 1024, 2048, 5120, 10240, 20480, 51200, 102400]
+                names: [qsTr("Off"), "512 MB", "1 GB", "2 GB", "5 GB", "10 GB", "20 GB", "50 GB", "100 GB"]
+                index: Math.max(0, sizes.indexOf(settings.streamCacheMb))
+                onPicked: (i) => { settings.streamCacheMb = sizes[i]; page.refreshStorage() }
+            }
+            Item {
+                width: body.width
+                height: 52
+                Text {
+                    anchors { left: parent.left; leftMargin: Theme.pad; right: clearCache.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: qsTr("In the cache: %1").arg(page.megabytes(page.cacheMb))
+                    color: Theme.textDim
+                    font.pixelSize: Theme.small + 1
+                    elide: Text.ElideRight
+                }
+                TextButton {
+                    id: clearCache
+                    anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                    icon: "trash"
+                    text: qsTr("Clear the cache")
+                    enabled: page.cacheMb > 0.01
+                    onClicked: { app.clearCache(); page.refreshStorage() }
+                }
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Offline"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Choice {
+                width: body.width
+                label: qsTr("Download quality")
+                hint: qsTr("For tracks downloaded from now on")
+                names: page.qualityNames
+                index: Math.max(0, page.rates.indexOf(settings.downloadBitRate))
+                onPicked: (i) => settings.downloadBitRate = page.rates[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Download over")
+                hint: downloads.waitingForNetwork ? qsTr("%n track(s) waiting for Wi-Fi", "", downloads.pending) : ""
+                names: [qsTr("Wi-Fi only"), qsTr("Any network")]
+                index: settings.downloadNetwork
+                onPicked: (i) => settings.downloadNetwork = i
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Download favourites automatically")
+                hint: qsTr("Every track you like is kept on the device")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.autoDownloadFavorites ? 1 : 0
+                onPicked: (i) => settings.autoDownloadFavorites = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Offline mode")
+                hint: qsTr("Play only what is on the device; no network use")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.offlineMode ? 1 : 0
+                onPicked: (i) => settings.offlineMode = i === 1
+            }
+            Item {
+                width: body.width
+                height: 52
+                Text {
+                    anchors { left: parent.left; leftMargin: Theme.pad; right: deleteDownloads.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: qsTr("%n track(s) downloaded", "", downloads.finished) + " · " + page.megabytes(downloads.usedBytes / 1048576)
+                          + (downloads.pending > 0 ? " · " + qsTr("%n in the queue", "", downloads.pending) : "")
+                    color: Theme.textDim
+                    font.pixelSize: Theme.small + 1
+                    elide: Text.ElideRight
+                }
+                TextButton {
+                    id: deleteDownloads
+                    anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                    danger: true
+                    icon: "trash"
+                    property bool armed: false
+                    text: armed ? qsTr("Really delete?") : qsTr("Delete all")
+                    enabled: downloads.finished + downloads.pending + downloads.failed > 0
+                    onClicked: { if (armed) { downloads.deleteAll(); armed = false } else armed = true }
+                    onActiveFocusChanged: if (!activeFocus) armed = false
+                }
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Playback"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Choice {
+                width: body.width
+                label: qsTr("ReplayGain")
+                hint: qsTr("Evens out loudness; only ever turns tracks down")
+                names: [qsTr("Off"), qsTr("Track"), qsTr("Album")]
+                index: settings.replayGain
+                onPicked: (i) => settings.replayGain = i
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Report plays to the server")
+                hint: qsTr("Play counts and “now playing” (scrobbling)")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.scrobble ? 1 : 0
+                onPicked: (i) => settings.scrobble = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Keep playing when the queue ends")
+                hint: qsTr("Similar music follows albums and searches; your own playlists stop")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.autoplay ? 1 : 0
+                onPicked: (i) => settings.autoplay = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Seek step")
+                property var steps: [5, 10, 15, 30]
+                names: steps.map((s) => qsTr("%n second(s)", "", s))
+                index: Math.max(0, steps.indexOf(settings.seekStepSec))
+                onPicked: (i) => settings.seekStepSec = steps[i]
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Mixes"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Choice {
+                width: body.width
+                label: qsTr("New music in “My Mix”")
+                hint: qsTr("The share of tracks you have not played yet")
+                property var shares: [0, 15, 30, 50, 70]
+                names: shares.map((s) => s + " %")
+                index: Math.max(0, shares.indexOf(settings.mixDiscovery))
+                onPicked: (i) => settings.mixDiscovery = shares[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Leave out what was played")
+                property var hours: [0, 24, 48, 168]
+                names: [qsTr("Nothing"), qsTr("In the last day"), qsTr("In the last 2 days"), qsTr("In the last week")]
+                index: Math.max(0, hours.indexOf(settings.mixExcludeRecentHours))
+                onPicked: (i) => settings.mixExcludeRecentHours = hours[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Mix length")
+                property var sizes: [25, 50, 100]
+                names: sizes.map((n) => qsTr("%n track(s)", "", n))
+                index: Math.max(0, sizes.indexOf(settings.mixSize))
+                onPicked: (i) => settings.mixSize = sizes[i]
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Appearance"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Choice {
+                objectName: "themeChoice"
+                width: body.width
+                label: qsTr("Theme")
+                names: [qsTr("Follow the system"), qsTr("Light"), qsTr("Dark")]
+                index: settings.theme
+                onPicked: (i) => settings.theme = i
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Accent colour")
+                property var colours: ["#e8763a", "#e0b23c", "#6cbf6a", "#3fb8af", "#5b9cf0", "#b38cf2", "#ee6f9a"]
+                names: [qsTr("Orange"), qsTr("Amber"), qsTr("Green"), qsTr("Teal"), qsTr("Blue"), qsTr("Violet"), qsTr("Pink")]
+                index: Math.max(0, colours.indexOf(settings.accent))
+                onPicked: (i) => settings.accent = colours[i]
+            }
+            Text {
+                x: Theme.pad
+                topPadding: 18
+                text: "Slurpdrome " + app.version + " · GPL-3.0-or-later"
+                color: Theme.textDim
+                font.pixelSize: Theme.small + 1
+            }
+        }
+    }
+}
