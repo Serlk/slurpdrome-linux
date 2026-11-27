@@ -105,12 +105,12 @@
 <context>
     <name>App</name>
     <message>
-        <location filename="../src/app.cpp" line="141" />
+        <location filename="../src/app.cpp" line="144" />
         <source>Enter the server address and the user name</source>
         <translation>Введите адрес сервера и имя пользователя</translation>
     </message>
     <message>
-        <location filename="../src/app.cpp" line="223" />
+        <location filename="../src/app.cpp" line="226" />
         <source>This device</source>
         <translation>Это устройство</translation>
     </message>
@@ -1045,24 +1045,24 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="194" />
-        <location filename="../qml/Main.qml" line="204" />
-        <location filename="../qml/Main.qml" line="224" />
-        <location filename="../qml/Main.qml" line="238" />
+        <location filename="../qml/Main.qml" line="227" />
+        <location filename="../qml/Main.qml" line="237" />
+        <location filename="../qml/Main.qml" line="257" />
+        <location filename="../qml/Main.qml" line="271" />
         <source>Play</source>
         <translation>Играть</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="238" />
-        <location filename="../qml/Main.qml" line="289" />
+        <location filename="../qml/Main.qml" line="271" />
+        <location filename="../qml/Main.qml" line="322" />
         <source>Play now</source>
         <translation>Играть сейчас</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="195" />
-        <location filename="../qml/Main.qml" line="205" />
-        <location filename="../qml/Main.qml" line="225" />
-        <location filename="../qml/Main.qml" line="240" />
+        <location filename="../qml/Main.qml" line="228" />
+        <location filename="../qml/Main.qml" line="238" />
+        <location filename="../qml/Main.qml" line="258" />
+        <location filename="../qml/Main.qml" line="273" />
         <source>Shuffle</source>
         <translation>Вперемешку</translation>
     </message>
@@ -1075,9 +1075,9 @@
     <message>
         <location filename="../qml/Main.qml" line="57" />
         <location filename="../qml/Main.qml" line="60" />
-        <location filename="../qml/Main.qml" line="100" />
-        <location filename="../qml/Main.qml" line="210" />
-        <location filename="../qml/Main.qml" line="272" />
+        <location filename="../qml/Main.qml" line="102" />
+        <location filename="../qml/Main.qml" line="243" />
+        <location filename="../qml/Main.qml" line="305" />
         <source>Name</source>
         <translation>Название</translation>
     </message>
@@ -1093,14 +1093,14 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="71" />
-        <location filename="../qml/Main.qml" line="98" />
-        <location filename="../qml/Main.qml" line="268" />
+        <location filename="../qml/Main.qml" line="100" />
+        <location filename="../qml/Main.qml" line="301" />
         <source>Add to a playlist</source>
         <translation>Добавить в плейлист</translation>
     </message>
     <message numerus="yes">
         <location filename="../qml/Main.qml" line="71" />
-        <location filename="../qml/Main.qml" line="276" />
+        <location filename="../qml/Main.qml" line="309" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n трек</numerusform><numerusform>%n трека</numerusform><numerusform>%n треков</numerusform></translation>
@@ -1144,35 +1144,46 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="92" />
+        <source>Play on another device</source>
+        <translation>Играть на другом устройстве</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="92" />
+        <location filename="../qml/Main.qml" line="182" />
+        <source>Playing on %1</source>
+        <translation>Играет на %1</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="94" />
         <source>Equaliser: %1</source>
         <translation>Эквалайзер: %1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="92" />
+        <location filename="../qml/Main.qml" line="94" />
         <source>Equaliser</source>
         <translation>Эквалайзер</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="96" />
-        <location filename="../qml/Main.qml" line="153" />
+        <location filename="../qml/Main.qml" line="98" />
+        <location filename="../qml/Main.qml" line="155" />
         <source>Bookmarks</source>
         <translation>Закладки</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="99" />
+        <location filename="../qml/Main.qml" line="101" />
         <source>Save the queue as a playlist</source>
         <translation>Сохранить очередь как плейлист</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="100" />
+        <location filename="../qml/Main.qml" line="102" />
         <source>Save the queue</source>
         <translation>Сохранить очередь</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="57" />
-        <location filename="../qml/Main.qml" line="100" />
-        <location filename="../qml/Main.qml" line="118" />
-        <location filename="../qml/Main.qml" line="271" />
+        <location filename="../qml/Main.qml" line="102" />
+        <location filename="../qml/Main.qml" line="120" />
+        <location filename="../qml/Main.qml" line="304" />
         <source>Playlist saved</source>
         <translation>Плейлист сохранён</translation>
     </message>
@@ -1182,258 +1193,299 @@
         <translation>Новый плейлист на устройстве…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="114" />
-        <location filename="../qml/Main.qml" line="118" />
+        <location filename="../qml/Main.qml" line="116" />
+        <location filename="../qml/Main.qml" line="120" />
         <source>Playlist not saved: %1</source>
         <translation>Плейлист не сохранён: %1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="115" />
+        <location filename="../qml/Main.qml" line="117" />
         <source>Sent: %1 tracks; %2 are not on that server</source>
         <translation>Отправлено треков: %1; на этом сервере нет: %2</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="116" />
+        <location filename="../qml/Main.qml" line="118" />
         <source>Sent: %n track(s)</source>
         <translation>
             <numerusform>Отправлен %n трек</numerusform><numerusform>Отправлено %n трека</numerusform><numerusform>Отправлено %n треков</numerusform></translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="135" />
+        <location filename="../qml/Main.qml" line="137" />
         <source>Chapter %1 of %2</source>
         <translation>Глава %1 из %2</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="142" />
+        <location filename="../qml/Main.qml" line="144" />
         <source>Bookmark here (%1)</source>
         <translation>Закладка здесь (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="143" />
+        <location filename="../qml/Main.qml" line="145" />
         <source>New bookmark</source>
         <translation>Новая закладка</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="143" />
+        <location filename="../qml/Main.qml" line="145" />
         <source>A note (optional)</source>
         <translation>Заметка (необязательно)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="148" />
+        <location filename="../qml/Main.qml" line="150" />
         <source>Remove a bookmark…</source>
         <translation>Удалить закладку…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="151" />
+        <location filename="../qml/Main.qml" line="153" />
         <source>Remove a bookmark</source>
         <translation>Удалить закладку</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="162" />
+        <source>This device</source>
+        <translation>Это устройство</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="169" />
+        <source>Louder (%1)</source>
+        <translation>Громче (%1)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="170" />
+        <source>Quieter</source>
+        <translation>Тише</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="173" />
+        <source>Search again</source>
+        <translation>Искать снова</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="175" />
+        <source>Play on</source>
+        <translation>Где играть</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="175" />
+        <source>Looking for devices on the network…</source>
+        <translation>Ищу устройства в сети…</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/Main.qml" line="176" />
+        <source>%n device(s) found</source>
+        <translation>
+            <numerusform>Найдено %n устройство</numerusform><numerusform>Найдено %n устройства</numerusform><numerusform>Найдено %n устройств</numerusform></translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="182" />
+        <source>Playing on this device</source>
+        <translation>Играет на этом устройстве</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="195" />
         <source>Playback speed</source>
         <translation>Скорость воспроизведения</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="162" />
+        <location filename="../qml/Main.qml" line="195" />
         <source>The pitch stays the same</source>
         <translation>Высота тона не меняется</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="196" />
+        <location filename="../qml/Main.qml" line="229" />
         <source>New mixes</source>
         <translation>Новые миксы</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="214" />
+        <location filename="../qml/Main.qml" line="247" />
         <source>Copy to %1</source>
         <translation>Скопировать на %1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="215" />
+        <location filename="../qml/Main.qml" line="248" />
         <source>Sending the playlist…</source>
         <translation>Отправляю плейлист…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="217" />
+        <location filename="../qml/Main.qml" line="250" />
         <source>On this device</source>
         <translation>На устройстве</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="223" />
+        <location filename="../qml/Main.qml" line="256" />
         <source>Smart playlist</source>
         <translation>Умный плейлист</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="226" />
+        <location filename="../qml/Main.qml" line="259" />
         <source>Edit the rules</source>
         <translation>Изменить правила</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="216" />
-        <location filename="../qml/Main.qml" line="229" />
-        <location filename="../qml/Main.qml" line="273" />
+        <location filename="../qml/Main.qml" line="249" />
+        <location filename="../qml/Main.qml" line="262" />
+        <location filename="../qml/Main.qml" line="306" />
         <source>Delete the playlist</source>
         <translation>Удалить плейлист</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="206" />
-        <location filename="../qml/Main.qml" line="241" />
+        <location filename="../qml/Main.qml" line="239" />
+        <location filename="../qml/Main.qml" line="274" />
         <source>Play next</source>
         <translation>Играть следующим</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="206" />
-        <location filename="../qml/Main.qml" line="241" />
+        <location filename="../qml/Main.qml" line="239" />
+        <location filename="../qml/Main.qml" line="274" />
         <source>Will play next</source>
         <translation>Сыграет следующим</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="207" />
-        <location filename="../qml/Main.qml" line="242" />
+        <location filename="../qml/Main.qml" line="240" />
+        <location filename="../qml/Main.qml" line="275" />
         <source>Add to the queue</source>
         <translation>Добавить в очередь</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="207" />
-        <location filename="../qml/Main.qml" line="242" />
+        <location filename="../qml/Main.qml" line="240" />
+        <location filename="../qml/Main.qml" line="275" />
         <source>Added to the queue</source>
         <translation>Добавлено в очередь</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="245" />
+        <location filename="../qml/Main.qml" line="278" />
         <source>Remove from favourites</source>
         <translation>Убрать из избранного</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="245" />
+        <location filename="../qml/Main.qml" line="278" />
         <source>Add to favourites</source>
         <translation>Добавить в избранное</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="249" />
+        <location filename="../qml/Main.qml" line="282" />
         <source>Remove the download</source>
         <translation>Удалить загрузку</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="251" />
+        <location filename="../qml/Main.qml" line="284" />
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="252" />
+        <location filename="../qml/Main.qml" line="285" />
         <source>Will download on Wi-Fi</source>
         <translation>Скачается по Wi-Fi</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="252" />
+        <location filename="../qml/Main.qml" line="285" />
         <source>Downloading</source>
         <translation>Скачиваю</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="210" />
-        <location filename="../qml/Main.qml" line="272" />
+        <location filename="../qml/Main.qml" line="243" />
+        <location filename="../qml/Main.qml" line="305" />
         <source>Rename</source>
         <translation>Переименовать</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="210" />
-        <location filename="../qml/Main.qml" line="272" />
+        <location filename="../qml/Main.qml" line="243" />
+        <location filename="../qml/Main.qml" line="305" />
         <source>Rename the playlist</source>
         <translation>Переименовать плейлист</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="277" />
+        <location filename="../qml/Main.qml" line="310" />
         <source>Genre radio</source>
         <translation>Радио жанра</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="278" />
+        <location filename="../qml/Main.qml" line="311" />
         <source>Open the genre</source>
         <translation>Открыть жанр</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="434" />
+        <location filename="../qml/Main.qml" line="467" />
         <source>Not enough music for a mix</source>
         <translation>Для микса не хватает музыки</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="208" />
-        <location filename="../qml/Main.qml" line="227" />
-        <location filename="../qml/Main.qml" line="256" />
+        <location filename="../qml/Main.qml" line="241" />
+        <location filename="../qml/Main.qml" line="260" />
+        <location filename="../qml/Main.qml" line="289" />
         <source>Stop keeping offline</source>
         <translation>Не держать офлайн</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="208" />
-        <location filename="../qml/Main.qml" line="227" />
-        <location filename="../qml/Main.qml" line="256" />
+        <location filename="../qml/Main.qml" line="241" />
+        <location filename="../qml/Main.qml" line="260" />
+        <location filename="../qml/Main.qml" line="289" />
         <source>Keep offline</source>
         <translation>Держать офлайн</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="209" />
-        <location filename="../qml/Main.qml" line="257" />
+        <location filename="../qml/Main.qml" line="242" />
+        <location filename="../qml/Main.qml" line="290" />
         <source>No longer kept offline</source>
         <translation>Больше не хранится офлайн</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="209" />
-        <location filename="../qml/Main.qml" line="257" />
+        <location filename="../qml/Main.qml" line="242" />
+        <location filename="../qml/Main.qml" line="290" />
         <source>Will be kept offline</source>
         <translation>Будет храниться офлайн</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="101" />
-        <location filename="../qml/Main.qml" line="261" />
+        <location filename="../qml/Main.qml" line="103" />
+        <location filename="../qml/Main.qml" line="294" />
         <source>Song mix</source>
         <translation>Микс по треку</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="261" />
+        <location filename="../qml/Main.qml" line="294" />
         <source>Album mix</source>
         <translation>Микс по альбому</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="261" />
+        <location filename="../qml/Main.qml" line="294" />
         <source>Artist radio</source>
         <translation>Радио исполнителя</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="101" />
-        <location filename="../qml/Main.qml" line="262" />
-        <location filename="../qml/Main.qml" line="277" />
+        <location filename="../qml/Main.qml" line="103" />
+        <location filename="../qml/Main.qml" line="295" />
+        <location filename="../qml/Main.qml" line="310" />
         <source>Building a mix…</source>
         <translation>Собираю микс…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="104" />
-        <location filename="../qml/Main.qml" line="264" />
+        <location filename="../qml/Main.qml" line="106" />
+        <location filename="../qml/Main.qml" line="297" />
         <source>Go to the album</source>
         <translation>Перейти к альбому</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="106" />
-        <location filename="../qml/Main.qml" line="266" />
+        <location filename="../qml/Main.qml" line="108" />
+        <location filename="../qml/Main.qml" line="299" />
         <source>Go to the artist</source>
         <translation>Перейти к исполнителю</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="270" />
+        <location filename="../qml/Main.qml" line="303" />
         <source>Copy to this device</source>
         <translation>Скопировать на устройство</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="290" />
+        <location filename="../qml/Main.qml" line="323" />
         <source>Move up</source>
         <translation>Выше</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="291" />
+        <location filename="../qml/Main.qml" line="324" />
         <source>Move down</source>
         <translation>Ниже</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="292" />
+        <location filename="../qml/Main.qml" line="325" />
         <source>Remove from the queue</source>
         <translation>Убрать из очереди</translation>
     </message>
@@ -1564,12 +1616,12 @@
 <context>
     <name>Player</name>
     <message>
-        <location filename="../src/player/player.cpp" line="414" />
+        <location filename="../src/player/player.cpp" line="470" />
         <source>Nothing in the queue can be played: no source is available</source>
         <translation>Из очереди нечего играть: ни один источник недоступен</translation>
     </message>
     <message>
-        <location filename="../src/player/player.cpp" line="905" />
+        <location filename="../src/player/player.cpp" line="961" />
         <source>Cannot play “%1”: %2</source>
         <translation>Не удаётся сыграть «%1»: %2</translation>
     </message>
@@ -1577,7 +1629,7 @@
 <context>
     <name>PlayerSheet</name>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="745" />
+        <location filename="../qml/PlayerSheet.qml" line="764" />
         <source>Queue</source>
         <translation>Очередь</translation>
     </message>
@@ -1587,33 +1639,33 @@
         <translation>Сейчас играет</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="745" />
+        <location filename="../qml/PlayerSheet.qml" line="764" />
         <source>Up next: %1</source>
         <translation>Далее: %1</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="745" />
+        <location filename="../qml/PlayerSheet.qml" line="764" />
         <source>End of the queue</source>
         <translation>Конец очереди</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/PlayerSheet.qml" line="753" />
+        <location filename="../qml/PlayerSheet.qml" line="772" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n трек</numerusform><numerusform>%n трека</numerusform><numerusform>%n треков</numerusform></translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="767" />
+        <location filename="../qml/PlayerSheet.qml" line="786" />
         <source>Clear the queue</source>
         <translation>Очистить очередь</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="723" />
+        <location filename="../qml/PlayerSheet.qml" line="742" />
         <source>Show the player</source>
         <translation>Показать плеер</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="723" />
+        <location filename="../qml/PlayerSheet.qml" line="742" />
         <source>Show the queue</source>
         <translation>Показать очередь</translation>
     </message>
@@ -1624,28 +1676,28 @@
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="196" />
-        <location filename="../qml/PlayerSheet.qml" line="612" />
+        <location filename="../qml/PlayerSheet.qml" line="631" />
         <source>Buffering…</source>
         <translation>Буферизация…</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="637" />
+        <location filename="../qml/PlayerSheet.qml" line="656" />
         <source>Shuffle is on</source>
         <translation>Вперемешку: включено</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="637" />
+        <location filename="../qml/PlayerSheet.qml" line="656" />
         <source>Shuffle is off</source>
         <translation>Вперемешку: выключено</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="647" />
+        <location filename="../qml/PlayerSheet.qml" line="666" />
         <source>Previous</source>
         <translation>Предыдущий</translation>
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="217" />
-        <location filename="../qml/PlayerSheet.qml" line="663" />
+        <location filename="../qml/PlayerSheet.qml" line="682" />
         <source>Pause</source>
         <translation>Пауза</translation>
     </message>
@@ -1656,13 +1708,13 @@
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="217" />
-        <location filename="../qml/PlayerSheet.qml" line="663" />
+        <location filename="../qml/PlayerSheet.qml" line="682" />
         <source>Play</source>
         <translation>Играть</translation>
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="222" />
-        <location filename="../qml/PlayerSheet.qml" line="674" />
+        <location filename="../qml/PlayerSheet.qml" line="693" />
         <source>Next</source>
         <translation>Следующий</translation>
     </message>
@@ -1682,69 +1734,69 @@
         <translation>Играет плейлист</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="330" />
+        <location filename="../qml/PlayerSheet.qml" line="349" />
         <source>end of track</source>
         <translation>конец трека</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="341" />
+        <location filename="../qml/PlayerSheet.qml" line="360" />
         <source>Show the cover</source>
         <translation>Показать обложку</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="341" />
+        <location filename="../qml/PlayerSheet.qml" line="360" />
         <source>Show the lyrics</source>
         <translation>Показать текст</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="360" />
+        <location filename="../qml/PlayerSheet.qml" line="379" />
         <source>Actions</source>
         <translation>Действия</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="487" />
+        <location filename="../qml/PlayerSheet.qml" line="506" />
         <source>Looking for the lyrics…</source>
         <translation>Ищу текст…</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="487" />
+        <location filename="../qml/PlayerSheet.qml" line="506" />
         <source>No lyrics for this track</source>
         <translation>Для этого трека текста нет</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="686" />
+        <location filename="../qml/PlayerSheet.qml" line="705" />
         <source>Repeat is off</source>
         <translation>Повтор выключен</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="686" />
+        <location filename="../qml/PlayerSheet.qml" line="705" />
         <source>Repeating the queue</source>
         <translation>Повтор очереди</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="686" />
+        <location filename="../qml/PlayerSheet.qml" line="705" />
         <source>Repeating this track</source>
         <translation>Повтор этого трека</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="351" />
+        <location filename="../qml/PlayerSheet.qml" line="370" />
         <source>Radio is on: similar music follows</source>
         <translation>Радио включено: дальше пойдёт похожая музыка</translation>
     </message>
     <message>
-        <location filename="../qml/PlayerSheet.qml" line="351" />
+        <location filename="../qml/PlayerSheet.qml" line="370" />
         <source>Radio is off</source>
         <translation>Радио выключено</translation>
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="210" />
-        <location filename="../qml/PlayerSheet.qml" line="573" />
+        <location filename="../qml/PlayerSheet.qml" line="592" />
         <source>Remove from favourites</source>
         <translation>Убрать из избранного</translation>
     </message>
     <message>
         <location filename="../qml/PlayerSheet.qml" line="210" />
-        <location filename="../qml/PlayerSheet.qml" line="573" />
+        <location filename="../qml/PlayerSheet.qml" line="592" />
         <source>Add to favourites</source>
         <translation>Добавить в избранное</translation>
     </message>

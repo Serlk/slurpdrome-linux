@@ -21,14 +21,12 @@ namespace {
 constexpr qint64 kCopyPenaltyMs = 90000;   // a copy that just failed is avoided for a while
 }
 
-Player::Player(Engine *engine, SourceStore *sources, Settings *settings, Library *library, StreamCache *cache,
+Player::Player(Backend *engine, SourceStore *sources, Settings *settings, Library *library, StreamCache *cache,
                QObject *parent)
     : QAbstractListModel(parent), m_engine(engine), m_sources(sources), m_settings(settings), m_library(library),
       m_cache(cache)
 {
-    connect(engine, &Engine::started, this, &Player::onStarted);
-    connect(engine, &Engine::finished, this, &Player::onFinished);
-    connect(engine, &Engine::failed, this, &Player::onFailed);
+    attach();
     if (library)
         connect(library, &Library::starChanged, this, &Player::onStar);
     m_ticker.setInterval(250);
@@ -204,9 +202,42 @@ int Player::indexOfUid(quint64 uid) const
     return -1;
 }
 
+void Player::attach()
+{
+    connect(m_engine, &Backend::started, this, &Player::onStarted);
+    connect(m_engine, &Backend::finished, this, &Player::onFinished);
+    connect(m_engine, &Backend::failed, this, &Player::onFailed);
+}
+
+void Player::setBackend(Backend *backend)
+{
+    if (!backend || backend == m_engine)
+        return;
+    const bool wasPlaying = playing();
+    const qint64 at = m_position;
+    m_engine->stop();
+    disconnect(m_engine, nullptr, this, nullptr);
+    m_engine = backend;
+    attach();
+    m_engine->setVolume(float(m_volume));
+    m_loaded = false;
+    m_nextToken = m_nextUid = 0;
+    m_skip.clear();          // what one place cannot play, the other may
+    m_failedCopies.clear();
+    m_failures = 0;
+    setError({});
+    applySpeed();
+    Q_EMIT remoteChanged();
+    Q_EMIT speedChanged();
+    if (hasCurrent() && wasPlaying)
+        startIndex(m_index, at);
+    else
+        Q_EMIT playingChanged();
+}
+
 // ---------------- what to stream ----------------
 
-Engine::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId)
+Backend::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId)
 {
     QSqlDatabase db = Database::get();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -228,7 +259,7 @@ Engine::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs,
             return bf;
         return rank(a) < rank(b);
     });
-    Engine::Track t;
+    Backend::Track t;
     // a copy that was downloaded on purpose beats everything a server could send
     QStringList copyIds;
     for (const Song &c : std::as_const(copies))
@@ -243,7 +274,32 @@ Engine::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs,
     for (const Song &c : std::as_const(copies)) {
         if (now - m_failedCopies.value(c.id, 0) < kCopyPenaltyMs || rank(c) >= 10000)
             continue;
-        if (Gid::isLocal(c.id)) {
+        if (m_engine->remote()) {
+            // A renderer fetches the stream by itself: it needs a plain server URL in a format
+            // it surely knows. What exists only on this device cannot be played there.
+            Credentials creds;
+            if (Gid::isLocal(c.id) || !m_sources->credentialsFor(c.id, &creds))
+                continue;
+            static const QHash<QString, QString> native{
+                {QStringLiteral("mp3"), QStringLiteral("audio/mpeg")}, {QStringLiteral("flac"), QStringLiteral("audio/flac")},
+                {QStringLiteral("m4a"), QStringLiteral("audio/mp4")}, {QStringLiteral("aac"), QStringLiteral("audio/aac")},
+                {QStringLiteral("wav"), QStringLiteral("audio/wav")}, {QStringLiteral("ogg"), QStringLiteral("audio/ogg")},
+                {QStringLiteral("opus"), QStringLiteral("audio/ogg")}};
+            const QString mime = native.value(c.suffix.toLower());
+            const QString raw = Gid::serverRaw(c.id);
+            t.url = (mime.isEmpty() ? SubsonicClient::streamUrl(creds, raw, 320, QStringLiteral("mp3"))
+                                    : SubsonicClient::streamUrl(creds, raw, 0, QStringLiteral("raw"))).toString(QUrl::FullyEncoded);
+            t.mime = mime.isEmpty() ? QStringLiteral("audio/mpeg") : mime;
+            t.title = song.title;
+            t.artist = song.artist;
+            t.album = song.album;
+            t.durationMs = qint64(c.duration) * 1000;
+            if (!song.coverArt.isEmpty() && !Gid::isLocal(song.coverArt)) {
+                Credentials art;
+                if (m_sources->credentialsFor(song.coverArt, &art))
+                    t.artUrl = SubsonicClient::coverArtUrl(art, Gid::raw(song.coverArt), 600).toString(QUrl::FullyEncoded);
+            }
+        } else if (Gid::isLocal(c.id)) {
             if (c.path.isEmpty())
                 continue;
             t.url = c.path;
@@ -311,7 +367,7 @@ int Player::followingIndex(int from, bool manual) const
 qint64 Player::crossfadeInto(const Song &next) const
 {
     const qint64 window = qint64(m_settings->crossfadeSec()) * 1000;
-    if (window <= 0 || m_repeat == RepeatOne || m_sleepAtEnd || !hasCurrent() || m_isBook)
+    if (window <= 0 || m_repeat == RepeatOne || m_sleepAtEnd || !hasCurrent() || m_isBook || m_engine->remote())
         return 0;
     const Song &cur = m_items.at(m_index).song;
     // albums meant to flow (live, concept, DJ mixes) stay gapless
@@ -379,7 +435,7 @@ void Player::scheduleNext(bool force)
             return;   // already lined up
         QString copy;
         const quint64 token = ++m_token;
-        Engine::Track t = makeTrack(item.song, token, 0, &copy);
+        Backend::Track t = makeTrack(item.song, token, 0, &copy);
         if (t.token == 0) {
             m_skip.insert(item.uid);
             continue;
@@ -405,7 +461,7 @@ void Player::startIndex(int row, qint64 startMs)
         const Item &item = m_items.at(row);
         QString copy;
         const quint64 token = ++m_token;
-        const Engine::Track t = makeTrack(item.song, token, startMs, &copy);
+        const Backend::Track t = makeTrack(item.song, token, startMs, &copy);
         if (t.token == 0) {
             // no reachable copy of this one: try what follows
             m_skip.insert(item.uid);
@@ -892,7 +948,7 @@ void Player::onFailed(quint64 token, const QString &error)
         return;
     QString copy;
     const quint64 retry = ++m_token;
-    const Engine::Track t = makeTrack(m_items.at(row).song, retry, m_position, &copy);
+    const Backend::Track t = makeTrack(m_items.at(row).song, retry, m_position, &copy);
     if (t.token != 0) {   // another source has the same recording
         m_handoffs.insert(retry, {h.uid, copy, t.fetch ? QString() : (t.url.startsWith(QLatin1String("http")) ? QString() : t.url), t.fetch});
         m_currentToken = retry;

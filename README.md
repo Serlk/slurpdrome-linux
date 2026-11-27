@@ -36,6 +36,8 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   of their own, a short rewind after a long pause, bookmarks with notes inside chapters.
 - **Playlists on the device** — tracks of any source side by side, reordered freely, kept offline; a server's
   playlist can be copied here and a device playlist sent to a server (as that server's copies of the tracks).
+- **Playing on another device** — DLNA / UPnP renderers on the network (receivers, speakers, TVs) are found
+  and driven from the app: the queue stays here, the renderer is given the current track and the next one.
 - **A seek bar that knows the track** — how much of the file is on the device, and its loudness profile as a
   waveform once all of it is.
 - **Queue** — reorder, remove, play next, shuffle and un-shuffle, repeat; survives a restart with its position.
@@ -45,7 +47,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): DLNA / Chromecast, skipping silence.
+Not here yet (the Android version has them): Chromecast, skipping silence.
 
 ## Build
 ```sh
@@ -82,6 +84,8 @@ it the UI is English only.
   (merge keys across sources), `Library` / `LibraryModel` (what QML shows; rows are fetched lazily), `Covers`.
 - `src/net` — `Fetch`: a download that can be read while it grows (the stream cache and downloads are built on it;
   `src/data/offline` holds `StreamCache` and `Downloads`).
+- `src/dlna` — `Upnp` (SSDP replies, device descriptions, SOAP calls to AVTransport and RenderingControl) and
+  `DlnaBackend`, which plays on a renderer behind the same `Backend` interface the local engine implements.
 - `src/player` — `Decoder` (FFmpeg → 48 kHz stereo float), `Engine` (a decode thread fills a ring buffer;
   markers in the ring tell the reader at which frame the audible track changes, so joins are gapless and
   positions are those of what is heard), `AudioOutput` (PipeWire), `Player` (the queue, which copy to stream,

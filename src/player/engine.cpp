@@ -15,7 +15,7 @@ constexpr int kBlock = 4096;
 constexpr int kCh = Decoder::Channels;
 }
 
-Engine::Engine(std::unique_ptr<AudioOutput> output, QObject *parent) : QObject(parent), m_output(std::move(output))
+Engine::Engine(std::unique_ptr<AudioOutput> output, QObject *parent) : Backend(parent), m_output(std::move(output))
 {
     m_capacity = kCapacity;
     m_buf.resize(size_t(m_capacity) * kCh);

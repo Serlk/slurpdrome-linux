@@ -298,6 +298,25 @@ FocusScope {
                 Row {
                     id: headerActions
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    Rectangle {   // playing on another device; a tap opens the choice of outputs
+                        visible: dlna.activeUdn !== ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(castText.implicitWidth + 20, 150)
+                        height: 30
+                        radius: 15
+                        color: Theme.accentSoft
+                        Text {
+                            id: castText
+                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            text: dlna.activeName
+                            color: Theme.accent
+                            font.pixelSize: Theme.small
+                            elide: Text.ElideRight
+                        }
+                        TapHandler { onTapped: win.showOutputs() }
+                    }
                     Rectangle {   // a speed other than normal; a tap opens the choice
                         visible: Math.abs(player.speed - 1) > 0.01
                         anchors.verticalCenter: parent.verticalCenter

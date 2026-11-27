@@ -1,6 +1,7 @@
 #pragma once
 #include "data/store.h"
-#include "engine.h"
+#include "backend.h"
+#include <QTimer>
 #include <QAbstractListModel>
 #include <QElapsedTimer>
 #include <QSet>
@@ -34,6 +35,8 @@ class Player : public QAbstractListModel
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
     // the current track is a chapter of an audiobook: its own speed, resume points, bookmarks
     Q_PROPERTY(bool audiobook READ audiobook NOTIFY currentChanged)
+    // the music plays on another device (a DLNA renderer), not here
+    Q_PROPERTY(bool remote READ remote NOTIFY remoteChanged)
     Q_PROPERTY(bool radio READ radio WRITE setRadio NOTIFY modeChanged)
     Q_PROPERTY(QString context READ context NOTIFY modeChanged)
     // what the seek bar draws: how much of the file is on the device, and its loudness profile
@@ -45,7 +48,7 @@ public:
     enum Role { IdRole = Qt::UserRole + 1, TitleRole, ArtistRole, AlbumRole, CoverArtRole, DurationRole, StarredRole };
     enum Repeat { RepeatOff, RepeatAll, RepeatOne };
 
-    Player(Engine *engine, SourceStore *sources, Settings *settings, Library *library, StreamCache *cache = nullptr,
+    Player(Backend *engine, SourceStore *sources, Settings *settings, Library *library, StreamCache *cache = nullptr,
            QObject *parent = nullptr);
     ~Player() override;
 
@@ -70,6 +73,10 @@ public:
     void setSpeed(double speed);
     bool audiobook() const { return m_isBook; }
     void setAudiobooks(Audiobooks *books);
+    bool remote() const { return m_engine->remote(); }
+    // Moves playback to another backend (this device's engine, or a remote renderer); what is
+    // playing goes on there from the same place.
+    void setBackend(Backend *backend);
     // Radio switched on by hand: the queue is continued with similar music whatever it came from.
     bool radio() const { return m_radio; }
     void setRadio(bool on);
@@ -135,6 +142,7 @@ Q_SIGNALS:
     void volumeChanged();
     void errorChanged();
     void speedChanged();
+    void remoteChanged();
     void seeked(qint64 ms);
     void sleepChanged();
     void fileChanged();
@@ -163,9 +171,10 @@ private:
     int followingIndex(int from, bool manual) const;
     qint64 crossfadeInto(const Song &next) const;
     void applySpeed();
+    void attach();
     void saveBookPosition(bool tellServer);
     int indexOfUid(quint64 uid) const;
-    Engine::Track makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId);
+    Backend::Track makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId);
     void onStarted(quint64 token);
     void onFinished();
     void onFailed(quint64 token, const QString &error);
@@ -178,7 +187,7 @@ private:
     void finishCurrent(bool completed, bool skipped);
     void maybeExtend();
 
-    Engine *m_engine;
+    Backend *m_engine;
     Audiobooks *m_books = nullptr;
     bool m_isBook = false;
     qint64 m_pausedAt = 0, m_bookSavedAt = 0;

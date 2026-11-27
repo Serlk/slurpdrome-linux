@@ -33,6 +33,9 @@ add_library(slurp-core STATIC
     src/data/lyrics.cpp src/data/lyrics.h
     src/data/localscan.cpp src/data/localscan.h
     src/player/decoder.cpp src/player/decoder.h
+    src/player/backend.h
+    src/dlna/upnp.cpp src/dlna/upnp.h
+    src/dlna/dlna.cpp src/dlna/dlna.h
     src/player/engine.cpp src/player/engine.h
     src/player/eq.cpp src/player/eq.h
     src/player/equalizer.cpp src/player/equalizer.h

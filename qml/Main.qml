@@ -89,6 +89,8 @@ ApplicationWindow {
         var list = [
             { icon: "moon", text: qsTr("Sleep timer"), run: () => showSleepOptions() },
             { icon: "next", text: qsTr("Playback speed: ×%1").arg(player.speed), run: () => showSpeedOptions() },
+            { icon: "radio", text: dlna.activeUdn === "" ? qsTr("Play on another device") : qsTr("Playing on %1").arg(dlna.activeName),
+              run: () => showOutputs() },
             { icon: "settings", text: equalizer.enabled ? qsTr("Equaliser: %1").arg(equalizer.activeName) : qsTr("Equaliser"),
               run: () => openEqualizer() },
         ]
@@ -151,6 +153,37 @@ ApplicationWindow {
                 actionSheet.open(qsTr("Remove a bookmark"), "", del)
             } })
         actionSheet.open(qsTr("Bookmarks"), player.current.title, list)
+    }
+    // Where the music plays: here, or on a DLNA renderer on the network.
+    property bool choosingOutput: false
+    function showOutputs(rescan) {
+        if (rescan !== false && !dlna.scanning)
+            dlna.scan()
+        var list = [{ icon: dlna.activeUdn === "" ? "check" : "note", text: qsTr("This device"), run: () => dlna.select("") }]
+        var found = dlna.devices
+        for (var i = 0; i < found.length; ++i)
+            list.push({ icon: dlna.activeUdn === found[i].udn ? "check" : "radio",
+                        text: found[i].name + (found[i].model && found[i].model !== found[i].name ? " · " + found[i].model : ""),
+                        run: ((udn) => () => dlna.select(udn))(found[i].udn) })
+        if (dlna.activeUdn !== "" && dlna.volume >= 0) {
+            list.push({ icon: "up", text: qsTr("Louder (%1)").arg(dlna.volume), run: () => { dlna.volume = dlna.volume + 5; showOutputs(false) } })
+            list.push({ icon: "down", text: qsTr("Quieter"), run: () => { dlna.volume = dlna.volume - 5; showOutputs(false) } })
+        }
+        if (!dlna.scanning)
+            list.push({ icon: "sync", text: qsTr("Search again"), run: () => showOutputs(true) })
+        choosingOutput = true
+        actionSheet.open(qsTr("Play on"), dlna.scanning ? qsTr("Looking for devices on the network…")
+                                                        : qsTr("%n device(s) found", "", found.length), list)
+    }
+    Connections {
+        target: dlna
+        // the search ended while the list was open: show what it found
+        function onDevicesChanged() { if (win.choosingOutput && actionSheet.shown) win.showOutputs(false) }
+        function onActiveChanged() { toast(dlna.activeUdn === "" ? qsTr("Playing on this device") : qsTr("Playing on %1").arg(dlna.activeName)) }
+    }
+    Connections {
+        target: actionSheet
+        function onShownChanged() { if (!actionSheet.shown) win.choosingOutput = false }
     }
     function openEqualizer() { playerSheet.close(); stack.push(equalizerPage) }
     function showSpeedOptions() {

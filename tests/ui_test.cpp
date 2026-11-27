@@ -11,6 +11,8 @@
 #include "data/smart.h"
 #include "data/offline.h"
 #include "data/sync.h"
+#include "dlna/dlna.h"
+#include "fakerenderer.h"
 #include "fakeserver.h"
 #include "player/engine.h"
 #include "player/equalizer.h"
@@ -791,6 +793,93 @@ private Q_SLOTS:
         lib->deleteLocalPlaylist(copy);
         QVERIFY(lib->localPlaylists().isEmpty());
         js(QStringLiteral("go(0)"));
+    }
+
+    void playsOnADlnaRenderer()
+    {
+        // the wire format first
+        QCOMPARE(Upnp::parseLocation(QStringLiteral("HTTP/1.1 200 OK\r\nST: x\r\nLoCaTion: http://10.0.0.5:49152/d.xml\r\n\r\n")),
+                 QStringLiteral("http://10.0.0.5:49152/d.xml"));
+        QVERIFY(Upnp::parseLocation(QStringLiteral("HTTP/1.1 200 OK\r\nST: x\r\n")).isEmpty());
+        QCOMPARE(Upnp::parseTime(QStringLiteral("1:02:03.500")), 3723500);
+        QCOMPARE(Upnp::parseTime(QStringLiteral("NOT_IMPLEMENTED")), 0);
+        QCOMPARE(Upnp::formatTime(3723500), QStringLiteral("1:02:03"));
+        QVERIFY(Upnp::didl(QStringLiteral("A & B"), QStringLiteral("X"), {}, {}, QStringLiteral("http://h/s?a=1&b=2"),
+                           QStringLiteral("audio/flac"), 61000)
+                    .contains(QStringLiteral("<dc:title>A &amp; B</dc:title>")));
+
+        Player *p = m_app->player();
+        Dlna *dlna = m_app->dlna();
+        const QStringList queueBefore = p->queueIds();
+        FakeRenderer box;
+        dlna->addLocation(box.location());
+        QTRY_COMPARE(dlna->devices().size(), 1);
+        const QVariantMap found = dlna->devices().first().toMap();
+        QCOMPARE(found.value(QStringLiteral("name")).toString(), QStringLiteral("Living Room"));   // the nested renderer, not the box around it
+        QCOMPARE(found.value(QStringLiteral("model")).toString(), QStringLiteral("Acme Speaker 5"));
+        const QString udn = found.value(QStringLiteral("udn")).toString();
+        QCOMPARE(udn, QStringLiteral("uuid:fake-renderer"));
+
+        // music playing here moves to the renderer and goes on from the same place
+        p->playSongs(m_app->library()->albumSongIds(QStringLiteral("s1~al1_1")), 0);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 200; }));
+        js(QStringLiteral("showOutputs(false)"));
+        shot(QStringLiteral("41-outputs"));
+        js(QStringLiteral("back()"));
+        dlna->select(udn);
+        QVERIFY(p->remote());
+        QCOMPARE(dlna->activeName(), QStringLiteral("Living Room"));
+        QTRY_COMPARE(box.state, QStringLiteral("PLAYING"));
+        QVERIFY2(box.uri.contains(QStringLiteral("/rest/stream")) && box.uri.contains(QStringLiteral("id=so25")), qPrintable(box.uri));
+        QVERIFY(box.calls.join(QLatin1Char('|')).contains(QStringLiteral("SetAVTransportURI")));
+        QTRY_VERIFY(p->playing() && p->position() > 300);
+        QTRY_COMPARE(dlna->volume(), 40);
+        dlna->setVolume(55);
+        QTRY_COMPARE(box.volume, 55);
+
+        // it is told what follows and goes on by itself; the player notices
+        QTRY_VERIFY(box.nextUri.contains(QStringLiteral("id=so26")) || p->index() == 1);
+        QTRY_COMPARE_WITH_TIMEOUT(p->index(), 1, 8000);
+        QVERIFY(box.uri.contains(QStringLiteral("id=so26")));
+        QTRY_VERIFY(box.nextUri.contains(QStringLiteral("id=so27")) || p->index() == 2);
+
+        // pause, resume, seek
+        p->pause();
+        QTRY_COMPARE(box.state, QStringLiteral("PAUSED_PLAYBACK"));
+        QVERIFY(!p->playing());
+        const qint64 held = p->position();
+        QTest::qWait(400);
+        QCOMPARE(p->position(), held);
+        p->play();
+        QTRY_COMPARE(box.state, QStringLiteral("PLAYING"));
+        p->seek(0);
+        QTRY_VERIFY(box.calls.join(QLatin1Char('|')).contains(QStringLiteral("Seek 0:00:00")));
+
+        // a renderer that ignores "next": the player hands the tracks over one by one, to the end
+        box.supportsNext = false;
+        p->jumpTo(3);
+        QTRY_VERIFY(box.uri.contains(QStringLiteral("id=so28")));
+        QTRY_COMPARE_WITH_TIMEOUT(p->index(), 4, 8000);
+        QTRY_VERIFY(box.uri.contains(QStringLiteral("id=so29")));
+        QTRY_VERIFY_WITH_TIMEOUT(!p->playing(), 8000);
+        QCOMPARE(p->index(), 4);
+
+        // and back to this device
+        p->jumpTo(0);
+        QTRY_COMPARE(box.state, QStringLiteral("PLAYING"));
+        box.calls.clear();
+        dlna->select(QString());
+        QVERIFY(!p->remote());
+        QTRY_VERIFY(box.calls.contains(QStringLiteral("Stop")));
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 150; }));
+        p->playSongs(queueBefore, 0);
+        p->pause();
+
+        // a real search of the network this machine is on: whatever answers, it ends and keeps the list sane
+        dlna->scan();
+        QVERIFY(dlna->scanning());
+        QTRY_VERIFY_WITH_TIMEOUT(!dlna->scanning(), 10000);
+        qInfo("renderers on this network: %d", int(dlna->devices().size()));
     }
 
     void queueSurvivesARestart()

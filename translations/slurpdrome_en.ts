@@ -132,7 +132,7 @@
     <name>Main</name>
     <message numerus="yes">
         <location filename="../qml/Main.qml" line="71" />
-        <location filename="../qml/Main.qml" line="276" />
+        <location filename="../qml/Main.qml" line="309" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -144,10 +144,16 @@
             <numerusform>In %n minute</numerusform><numerusform>In %n minutes</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="116" />
+        <location filename="../qml/Main.qml" line="118" />
         <source>Sent: %n track(s)</source>
         <translation>
             <numerusform>Sent: %n track</numerusform><numerusform>Sent: %n tracks</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../qml/Main.qml" line="176" />
+        <source>%n device(s) found</source>
+        <translation>
+            <numerusform>%n device found</numerusform><numerusform>%n devices found</numerusform></translation>
     </message>
 </context>
 <context>
@@ -162,7 +168,7 @@
 <context>
     <name>PlayerSheet</name>
     <message numerus="yes">
-        <location filename="../qml/PlayerSheet.qml" line="753" />
+        <location filename="../qml/PlayerSheet.qml" line="772" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>

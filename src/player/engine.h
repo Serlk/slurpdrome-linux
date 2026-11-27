@@ -1,4 +1,5 @@
 #pragma once
+#include "backend.h"
 #include "eq.h"
 #include "output.h"
 #include <QObject>
@@ -12,61 +13,45 @@
 #include <vector>
 
 class Decoder;
-class Fetch;
 
 // The audio pipeline: a decode thread fills a ring buffer, the output pulls from it.
 //
 // Tracks are joined in the ring itself: when the current file ends, the samples of the next
 // one follow immediately (gapless), and a marker in the ring tells the reader at which exact
 // frame the audible track changes. Positions are therefore those of what is *heard*.
-class Engine : public QObject
+class Engine : public Backend
 {
     Q_OBJECT
 public:
-    struct Track {
-        quint64 token = 0;        // chosen by the caller; 0 = none
-        QString url;
-        float gain = 1.0f;        // ReplayGain, linear
-        qint64 clipStartMs = 0, clipEndMs = 0;
-        qint64 startMs = 0;       // start playing from here
-        std::shared_ptr<Fetch> fetch;   // set: play this download in progress instead of the url
-        // As the next track: blend into it over this long instead of joining gaplessly.
-        qint64 fadeMs = 0;
-    };
 
     // With no output the caller pulls audio itself through render() (tests, offline use).
     explicit Engine(std::unique_ptr<AudioOutput> output = nullptr, QObject *parent = nullptr);
     ~Engine() override;
 
-    void play(const Track &track);      // replaces whatever is playing
-    void setNext(const Track &track);   // continues gaplessly after the current track; token 0 clears
-    void setPaused(bool paused);
+    void play(const Track &track) override;      // replaces whatever is playing
+    void setNext(const Track &track) override;   // continues gaplessly after the current track; token 0 clears
+    void setPaused(bool paused) override;
     bool paused() const { return m_paused.load(); }
-    void seek(qint64 ms);
-    void stop();
-    void setVolume(float volume);
+    void seek(qint64 ms) override;
+    void stop() override;
+    void setVolume(float volume) override;
     // 0.5 … 3, pitch kept. Takes effect at once (what was buffered at the old speed is dropped).
-    void setSpeed(double speed);
-    double speed() const { return m_speed.load(); }
+    void setSpeed(double speed) override;
+    double speed() const override { return m_speed.load(); }
     // The equaliser in effect; null switches it off. Heard immediately.
     void setEq(EqConfig *config) { m_eq.set(config); }
     AudioOutput *output() const { return m_output.get(); }
 
-    quint64 audibleToken() const { return m_audibleToken.load(); }
-    qint64 positionMs() const;
-    qint64 durationMs() const { return m_audibleDurationMs.load(); }
-    bool buffering() const { return m_buffering.load(); }
+    quint64 audibleToken() const override { return m_audibleToken.load(); }
+    qint64 positionMs() const override;
+    qint64 durationMs() const override { return m_audibleDurationMs.load(); }
+    bool buffering() const override { return m_buffering.load(); }
 
     // Called by the output's thread: fills `out` with `frames` stereo frames.
     // Returns how many of them carry audio (the rest is silence: paused, ended or underrun).
     int render(float *out, int frames);
     // Delivers pending signals now instead of on the next timer tick (tests).
     Q_INVOKABLE void dispatch();
-
-Q_SIGNALS:
-    void started(quint64 token);              // this track became audible
-    void finished();                          // the last track ended and nothing follows
-    void failed(quint64 token, const QString &error);
 
 private:
     struct Marker {

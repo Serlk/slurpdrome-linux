@@ -12,6 +12,7 @@ class Downloads;
 class Mixes;
 class Lyrics;
 class Audiobooks;
+class Dlna;
 class Engine;
 class Equalizer;
 class SleepInhibitor;
@@ -58,6 +59,7 @@ public:
     Mixes *mixes() const { return m_mixes; }
     Lyrics *lyrics() const { return m_lyrics; }
     Audiobooks *audiobooks() const { return m_books; }
+    Dlna *dlna() const { return m_dlna; }
     Equalizer *equalizer() const { return m_equalizer; }
     StreamCache *cache() const { return m_cache.get(); }
 
@@ -94,6 +96,7 @@ private:
     Mixes *m_mixes = nullptr;
     Lyrics *m_lyrics = nullptr;
     Audiobooks *m_books = nullptr;
+    Dlna *m_dlna = nullptr;
     Engine *m_engine = nullptr;
     Equalizer *m_equalizer = nullptr;
     SleepInhibitor *m_inhibitor = nullptr;
