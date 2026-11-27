@@ -1,4 +1,6 @@
-# Fills translations/*.ts from the tables below (run after lupdate added new strings).
+# Fills translations/*.ts from the tables below. Run after lupdate added new strings:
+#   lupdate -no-obsolete src qml -ts translations/slurpdrome_ru.ts
+#   lupdate -no-obsolete -pluralonly src qml -ts translations/slurpdrome_en.ts   (English: plural forms only)
 import xml.etree.ElementTree as ET, sys
 RU = {
 "Server added — fetching the library": "Сервер добавлен — загружаю библиотеку",
@@ -135,6 +137,17 @@ RU = {
 "This profile is switched on with the device": "Этот профиль включается вместе с устройством",
 "Tracks blend into each other; albums stay gapless": "Треки перетекают друг в друга; альбомы идут без пауз",
 "Undo": "Отменить", "this device": "этого устройства", "“%1” is now used for %2": "«%1» теперь используется для %2",
+"A note (optional)": "Заметка (необязательно)", "Albums of long tracks are books": "Альбомы из длинных треков — книги",
+"Audiobooks": "Аудиокниги", "Bookmark here (%1)": "Закладка здесь (%1)", "Bookmarks": "Закладки", "Change": "Изменить",
+"Chapter %1 of %2": "Глава %1 из %2", "Continue listening": "Продолжить слушать", "Continue: %1": "Продолжить: %1",
+"Finished — listen again": "Дослушано — слушать заново", "Genres that are books": "Жанры, которые считаются книгами",
+"Going on in a book after five minutes or more": "При возвращении к книге через пять минут и больше",
+"Looking for album images": "Ищу образы альбомов", "New bookmark": "Новая закладка",
+"Remove a bookmark": "Удалить закладку", "Remove a bookmark…": "Удалить закладку…",
+"Rewind after a long pause": "Отмотать назад после долгой паузы", "Separated by commas": "Через запятую",
+"Speed of audiobooks": "Скорость аудиокниг",
+"Three or more tracks of twenty minutes on average": "Три и больше треков в среднем по двадцать минут",
+"Track %1": "Трек %1",
 }
 RU_CTX = {("SettingsPage", "Album"): "По альбому"}
 RU_N = {"%n track(s)": ["%n трек", "%n трека", "%n треков"], "%n album(s)": ["%n альбом", "%n альбома", "%n альбомов"],

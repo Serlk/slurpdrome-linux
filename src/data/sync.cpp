@@ -1,6 +1,7 @@
 #include "sync.h"
 #include "core/gid.h"
 #include "database.h"
+#include "cue.h"
 #include "deduper.h"
 #include "localscan.h"
 #include "store.h"
@@ -201,6 +202,15 @@ QStringList SyncJob::run(const QList<Source> &sources, const QStringList &source
     Database::exec(db, QStringLiteral("DELETE FROM play_events WHERE startedAt < ?"),
                    {QDateTime::currentMSecsSinceEpoch() - 365LL * 86400000LL});
     Progress p;
+    // album images: look into the new long files, then (re)create the tracks of all of them
+    CueSplitter::scan(db, sources, cancel, [&](int done, int total) {
+        p.stage = Images;
+        p.done = done;
+        p.total = total;
+        report(p);
+    });
+    CueSplitter::materialize(db);
+    p = Progress();
     p.stage = Merging;
     report(p);
     const Deduper::Result r = Deduper::run(db, sourceOrder);
@@ -296,6 +306,7 @@ void SyncManager::onProgress(const SyncJob::Progress &p)
     case SyncJob::Playlists: name = tr("Playlists"); break;
     case SyncJob::Merging: name = tr("Merging the library"); break;
     case SyncJob::Device: name = tr("Scanning the device"); break;
+    case SyncJob::Images: name = tr("Looking for album images"); break;
     case SyncJob::Pending: break;
     }
     const bool prefix = m_sources->enabled().size() > 1 && !p.sourceName.isEmpty();

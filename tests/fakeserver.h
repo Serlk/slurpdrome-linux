@@ -44,7 +44,9 @@ public:
         m_server.listen(QHostAddress::LocalHost);
     }
     QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_server.serverPort()); }
-    int songCount() const { return artists * albumsPerArtist * tracksPerAlbum; }
+    QJsonArray bookmarks;           // what getBookmarks answers
+    QList<QJsonObject> extraSongs;  // listed after the generated ones (album images and the like)
+    int songCount() const { return artists * albumsPerArtist * tracksPerAlbum + int(extraSongs.size()); }
 
     QJsonObject artist(int a) const
     {
@@ -68,6 +70,8 @@ public:
     }
     QJsonObject song(int n) const
     {
+        if (const int extra = n - artists * albumsPerArtist * tracksPerAlbum; extra >= 0)
+            return extraSongs.at(extra);
         const int t = n % tracksPerAlbum, b = (n / tracksPerAlbum) % albumsPerArtist, a = n / (tracksPerAlbum * albumsPerArtist);
         const QString id = QStringLiteral("so%1").arg(n);
         QJsonObject o{{QStringLiteral("id"), id},
@@ -181,6 +185,11 @@ private:
                 if (song(n).value(QStringLiteral("albumId")).toString() == arg("id"))
                     list.append(song(n));
             ok(s, {{QStringLiteral("album"), QJsonObject{{QStringLiteral("id"), arg("id")}, {QStringLiteral("song"), list}}}});
+        } else if (method == QLatin1String("createBookmark")) {
+            calls << QStringLiteral("createBookmark id=%1").arg(arg("id"));
+            ok(s);
+        } else if (method == QLatin1String("getBookmarks")) {
+            ok(s, {{QStringLiteral("bookmarks"), QJsonObject{{QStringLiteral("bookmark"), bookmarks}}}});
         } else if (method == QLatin1String("search3")) {
             QJsonArray list;
             if (emptySearch)

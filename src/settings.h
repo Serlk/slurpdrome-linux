@@ -33,6 +33,11 @@ public:                                                                         
     SLURP_SETTING(double, playbackSpeed, setPlaybackSpeed, "player/speed", 1.0)
     SLURP_SETTING(bool, pauseOnDisconnect, setPauseOnDisconnect, "player/pauseOnDisconnect", true)
     SLURP_SETTING(bool, keepAwake, setKeepAwake, "player/keepAwake", true)             // no suspend while playing
+    SLURP_SETTING(QString, audiobookGenres, setAudiobookGenres, "books/genres",
+                  QStringLiteral("audiobook, audiobooks, аудиокнига, аудиокниги, spoken word, радиоспектакль"))
+    SLURP_SETTING(bool, audiobookLongTracks, setAudiobookLongTracks, "books/longTracks", true)
+    SLURP_SETTING(double, audiobookSpeed, setAudiobookSpeed, "books/speed", 1.0)
+    SLURP_SETTING(int, audiobookRewindSec, setAudiobookRewindSec, "books/rewindSec", 15)   // after a long pause
     SLURP_SETTING(int, mixDiscovery, setMixDiscovery, "mix/discovery", 30)            // % of unheard tracks in "My Mix"
     SLURP_SETTING(int, mixExcludeRecentHours, setMixExcludeRecentHours, "mix/excludeRecentHours", 48)
     SLURP_SETTING(int, mixSize, setMixSize, "mix/size", 50)

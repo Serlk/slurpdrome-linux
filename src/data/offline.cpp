@@ -210,14 +210,16 @@ QString Downloads::target(const QString &songId, const QString &suffix) const
 int Downloads::state(const QString &songId) const
 {
     QSqlDatabase db = Database::get();
-    QSqlQuery q = Database::exec(db, QStringLiteral("SELECT state FROM downloads WHERE songId = ?"), {songId});
+    QSqlQuery q = Database::exec(db, QStringLiteral("SELECT state FROM downloads WHERE songId = ?"), {Gid::parent(songId)});
     return q.next() ? q.value(0).toInt() : int(None);
 }
 
 QString Downloads::fileFor(QSqlDatabase &db, const QStringList &songIds)
 {
     for (const QString &id : songIds) {
-        QSqlQuery q = Database::exec(db, QStringLiteral("SELECT filePath FROM downloads WHERE songId = ? AND state = 2"), {id});
+        // a track of an album image lives in the image's file
+        QSqlQuery q = Database::exec(db, QStringLiteral("SELECT filePath FROM downloads WHERE songId = ? AND state = 2"),
+                                     {Gid::parent(id)});
         if (q.next() && QFile::exists(q.value(0).toString()))
             return q.value(0).toString();
     }
@@ -230,7 +232,8 @@ void Downloads::download(const QStringList &songIds)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     {
         Database::Transaction tx(db);
-        for (const QString &id : songIds) {
+        for (const QString &given : songIds) {
+            const QString id = Gid::parent(given);   // a track of an album image: the image
             if (Gid::isLocal(id))
                 continue;
             // a rule may already have fetched it: then it only becomes "mine" and survives the rule
@@ -251,7 +254,8 @@ void Downloads::download(const QStringList &songIds)
 void Downloads::remove(const QStringList &songIds)
 {
     QSqlDatabase db = Database::get();
-    for (const QString &id : songIds) {
+    for (const QString &given : songIds) {
+        const QString id = Gid::parent(given);
         QSqlQuery q = Database::exec(db, QStringLiteral("SELECT filePath FROM downloads WHERE songId = ?"), {id});
         if (!q.next())
             continue;
@@ -315,7 +319,7 @@ void Downloads::reconcile()
         QSqlQuery q = Database::exec(db, sql, args);
         while (q.next())
             if (!Gid::isLocal(q.value(0).toString()))
-                wanted.insert(q.value(0).toString());
+                wanted.insert(Gid::parent(q.value(0).toString()));   // an album image is fetched once, whole
     };
     collect(QStringLiteral("SELECT s.id FROM offline_pins p JOIN songs s ON COALESCE(s.groupAlbumId, s.albumId) = p.targetId "
                            "WHERE p.kind = 'album' AND s.isPrimary = 1"));
@@ -333,7 +337,7 @@ void Downloads::reconcile()
         for (const QString &spec : std::as_const(specs))
             for (const QString &id : Smart::evaluateIds(db, spec, true))
                 if (!Gid::isLocal(id))
-                    wanted.insert(id);
+                    wanted.insert(Gid::parent(id));
     }
     if (m_settings->autoDownloadFavorites())
         collect(QStringLiteral("SELECT id FROM songs WHERE starred = 1 AND isPrimary = 1"));

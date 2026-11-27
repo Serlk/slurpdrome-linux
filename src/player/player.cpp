@@ -1,4 +1,5 @@
 #include "player.h"
+#include "data/audiobooks.h"
 #include "core/gid.h"
 #include "data/database.h"
 #include "data/library.h"
@@ -50,6 +51,7 @@ Player::Player(Engine *engine, SourceStore *sources, Settings *settings, Library
     m_volume = settings->volume();
     engine->setVolume(float(m_volume));
     engine->setSpeed(settings->playbackSpeed());
+    connect(settings, &Settings::changed, this, &Player::applySpeed);
     restore();
 }
 
@@ -140,7 +142,7 @@ void Player::setCurrentFile(const Handoff &h)
     m_waveform.clear();
     m_loadedShare = 0;
     // a profile computed before is there at once
-    const QList<float> known = Waveform::cached(m_waveKey);
+    const QList<float> known = Gid::isVirtual(h.copyId) ? QList<float>() : Waveform::cached(m_waveKey);
     for (float v : known)
         m_waveform.append(double(v));
     updateFile();
@@ -166,7 +168,8 @@ void Player::updateFile()
     m_loadedShare = share;
     if (changed)
         Q_EMIT fileChanged();
-    if (whole.isEmpty() || m_waveAsked || !m_waveform.isEmpty())
+    // the profile is that of a whole file: it says nothing about a track cut out of an image
+    if (whole.isEmpty() || m_waveAsked || !m_waveform.isEmpty() || Gid::isVirtual(m_file.copyId))
         return;
     m_waveAsked = true;
     const QString key = m_waveKey;
@@ -232,7 +235,10 @@ Engine::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs,
         copyIds << c.id;
     const QString downloaded = Downloads::fileFor(db, copyIds);
     const bool offline = m_settings->offlineMode();
-    const int bitRate = Network::metered() ? m_settings->maxBitRateMobile() : m_settings->maxBitRate();
+    // A track cut out of an album image starts somewhere inside a big file: only the original
+    // can be asked for from that point on, and it is not worth caching whole for one track.
+    const bool clip = Gid::isVirtual(song.id);
+    const int bitRate = clip ? 0 : Network::metered() ? m_settings->maxBitRateMobile() : m_settings->maxBitRate();
     const QString format = bitRate > 0 ? QStringLiteral("opus") : QStringLiteral("raw");
     for (const Song &c : std::as_const(copies)) {
         if (now - m_failedCopies.value(c.id, 0) < kCopyPenaltyMs || rank(c) >= 10000)
@@ -248,13 +254,13 @@ Engine::Track Player::makeTrack(const Song &song, quint64 token, qint64 startMs,
             if (!m_sources->credentialsFor(c.id, &creds))
                 continue;
             const QUrl url = SubsonicClient::streamUrl(creds, Gid::serverRaw(c.id), bitRate, format);
-            const QString key = StreamCache::key(c.id, bitRate, format);
+            const QString key = StreamCache::key(Gid::parent(c.id), bitRate, format);
             const QString cached = m_cache ? m_cache->lookup(key) : QString();
             if (!cached.isEmpty())
                 t.url = cached;                       // played before: no traffic at all
             else if (offline)
                 continue;                             // offline mode: nothing may be fetched
-            else if (m_cache && m_cache->enabled())
+            else if (m_cache && m_cache->enabled() && !clip)
                 t.fetch = m_cache->open(key, url);    // play it while it lands in the cache
             else
                 t.url = url.toString(QUrl::FullyEncoded);
@@ -305,7 +311,7 @@ int Player::followingIndex(int from, bool manual) const
 qint64 Player::crossfadeInto(const Song &next) const
 {
     const qint64 window = qint64(m_settings->crossfadeSec()) * 1000;
-    if (window <= 0 || m_repeat == RepeatOne || m_sleepAtEnd || !hasCurrent())
+    if (window <= 0 || m_repeat == RepeatOne || m_sleepAtEnd || !hasCurrent() || m_isBook)
         return 0;
     const Song &cur = m_items.at(m_index).song;
     // albums meant to flow (live, concept, DJ mixes) stay gapless
@@ -317,16 +323,43 @@ qint64 Player::crossfadeInto(const Song &next) const
     return window;
 }
 
-double Player::speed() const { return m_engine->speed(); }
+double Player::speed() const { return m_isBook ? m_settings->audiobookSpeed() : m_settings->playbackSpeed(); }
 
 void Player::setSpeed(double speed)
 {
     speed = qBound(0.5, qRound(speed * 20) / 20.0, 3.0);
-    if (qFuzzyCompare(speed, m_engine->speed()))
+    if (m_isBook)
+        m_settings->setAudiobookSpeed(speed);
+    else
+        m_settings->setPlaybackSpeed(speed);   // either way applySpeed() follows the setting
+}
+
+void Player::applySpeed()
+{
+    const double want = qBound(0.5, speed(), 3.0);
+    if (qAbs(want - m_engine->speed()) < 0.005)
         return;
-    m_engine->setSpeed(speed);
-    m_settings->setPlaybackSpeed(speed);
+    m_engine->setSpeed(want);
     Q_EMIT speedChanged();
+}
+
+void Player::setAudiobooks(Audiobooks *books)
+{
+    m_books = books;
+    m_isBook = books && hasCurrent() && books->isAudiobook(m_items.at(m_index).song.id);
+    applySpeed();
+    Q_EMIT currentChanged();
+}
+
+void Player::saveBookPosition(bool tellServer)
+{
+    if (!m_books || !m_isBook || !hasCurrent())
+        return;
+    const Song song = m_items.at(m_index).song;
+    m_bookSavedAt = QDateTime::currentMSecsSinceEpoch();
+    m_books->savePosition(song, m_position);
+    if (tellServer)
+        m_books->pushServerBookmark(song, m_position);
 }
 
 void Player::scheduleNext(bool force)
@@ -421,6 +454,9 @@ void Player::beginTrack(qint64 atMs)
     m_position = atMs;
     m_duration = 0;
     m_tickClock.restart();
+    m_isBook = m_books && hasCurrent() && m_books->isAudiobook(m_items.at(m_index).song.id);
+    m_pausedAt = 0;
+    applySpeed();
     Q_EMIT positionChanged();
     Q_EMIT durationChanged();
 }
@@ -454,6 +490,11 @@ void Player::play()
         startIndex(m_index, m_position);
         return;
     }
+    // back in a book after a long pause: a little earlier, to pick up the thread
+    const qint64 rewind = qint64(m_settings->audiobookRewindSec()) * 1000;
+    if (m_isBook && rewind > 0 && m_pausedAt > 0 && QDateTime::currentMSecsSinceEpoch() - m_pausedAt > 5 * 60000)
+        seek(qMax<qint64>(0, m_position - rewind));
+    m_pausedAt = 0;
     m_engine->setPaused(false);
     setWantPlay(true);
     maybeExtend();   // e.g. resumed on the last track of a restored queue
@@ -465,6 +506,8 @@ void Player::pause()
         return;
     m_engine->setPaused(true);
     setWantPlay(false);
+    m_pausedAt = QDateTime::currentMSecsSinceEpoch();
+    saveBookPosition(true);
     save();
 }
 
@@ -565,7 +608,7 @@ void Player::appendItems(const QList<Song> &songs, int at)
     Q_EMIT queueChanged();
 }
 
-void Player::playSongs(const QStringList &ids, int start, bool shuffled, const QString &context)
+void Player::playSongs(const QStringList &ids, int start, bool shuffled, const QString &context, qint64 positionMs)
 {
     QSqlDatabase db = Database::get();
     QList<Song> songs = Store::songsByIds(db, ids);
@@ -603,7 +646,7 @@ void Player::playSongs(const QStringList &ids, int start, bool shuffled, const Q
     m_exhausted = m_extending = false;
     Q_EMIT modeChanged();
     Q_EMIT queueChanged();
-    startIndex(row);
+    startIndex(row, qMax<qint64>(0, positionMs));
 }
 
 void Player::enqueue(const QStringList &ids)
@@ -762,7 +805,12 @@ void Player::onStarted(quint64 token)
     if (row < 0)
         return;
     // the next track became audible without a gap
+    const Song before = currentSong();
+    const bool wasBook = m_isBook;
     finishCurrent(true, false);
+    // the last chapter ran out: what follows belongs to something else
+    if (wasBook && m_books && before.albumId != m_items.at(row).song.albumId)
+        m_books->savePosition(before, 0, true);
     if (m_sleepAtEnd) {   // "stop after this track": the next one is loaded, but waits
         m_sleepAtEnd = false;
         Q_EMIT sleepChanged();
@@ -810,6 +858,8 @@ void Player::onFinished()
     // track that should have followed could not be lined up in time (its source just failed).
     finishCurrent(true, false);
     const int ni = followingIndex(m_index, false);
+    if (m_isBook && m_books && hasCurrent() && (ni < 0 || m_items.at(ni).song.albumId != m_items.at(m_index).song.albumId))
+        m_books->savePosition(m_items.at(m_index).song, 0, true);
     if (m_wantPlay && ni >= 0 && ++m_failures < 5) {
         startIndex(ni);
         return;
@@ -904,6 +954,8 @@ void Player::tick()
     }
     if (!hasCurrent() || buffering)
         return;
+    if (m_isBook && playing() && QDateTime::currentMSecsSinceEpoch() - m_bookSavedAt > 10000)
+        saveBookPosition(false);
     // listened time counts real time, so seeking forward doesn't fake a play
     m_listenedMs += qMin<qint64>(elapsed, 1000);
     const qint64 threshold = qMax<qint64>(30000, qMin<qint64>(duration() / 2, 240000));
@@ -912,7 +964,8 @@ void Player::tick()
         const Song song = m_items.at(m_index).song;
         QSqlDatabase db = Database::get();
         Store::markPlayed(db, song, QDateTime::currentMSecsSinceEpoch());
-        if (m_settings->scrobble() && !m_playingCopy.isEmpty() && !Gid::isLocal(m_playingCopy)) {
+        // a slice of an album image is not a play of that file as the server sees it
+        if (m_settings->scrobble() && !m_playingCopy.isEmpty() && !Gid::isClientOnly(m_playingCopy)) {
             Store::addPending(db, PendingType::Scrobble, m_playingCopy, QStringLiteral("song"), m_startedAt);
             SourceStore *sources = m_sources;
             QThreadPool::globalInstance()->start([sources] { SyncJob::flushPending(*sources); });
@@ -927,7 +980,7 @@ void Player::tick()
 void Player::nowPlaying(const QString &copyId)
 {
     Credentials creds;
-    if (!m_settings->scrobble() || !m_sources->credentialsFor(copyId, &creds))
+    if (!m_settings->scrobble() || Gid::isVirtual(copyId) || !m_sources->credentialsFor(copyId, &creds))
         return;
     const QString raw = Gid::serverRaw(copyId);
     QThreadPool::globalInstance()->start([creds, raw] {

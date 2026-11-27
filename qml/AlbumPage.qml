@@ -6,6 +6,12 @@ FocusScope {
     id: page
     property string albumId
     property var album: library.album(albumId)
+    // an audiobook that was started: where to go on
+    property var resume: audiobooks.isBookAlbum(albumId) ? audiobooks.resume(albumId) : ({})
+    Connections {
+        target: audiobooks
+        function onChanged() { page.resume = audiobooks.isBookAlbum(page.albumId) ? audiobooks.resume(page.albumId) : ({}) }
+    }
     Connections {
         target: library
         function onChanged() { page.album = library.album(page.albumId) }
@@ -38,7 +44,7 @@ FocusScope {
         }
         header: Item {
             width: tracks.width
-            height: 196
+            height: 196 + (continueButton.visible ? 54 : 0)
             function focusButtons() { playButton.forceActiveFocus() }
             Cover {
                 id: cover
@@ -96,6 +102,19 @@ FocusScope {
                         KeyNavigation.down: tracks
                     }
                 }
+            }
+            TextButton {
+                id: continueButton
+                objectName: "continueBook"
+                visible: page.resume.songId !== undefined
+                x: Theme.pad
+                y: 190
+                width: parent.width - 2 * Theme.pad
+                icon: "play"
+                text: page.resume.finished ? qsTr("Finished — listen again")
+                                           : qsTr("Continue: %1").arg(win.bookProgress(page.resume))
+                onClicked: win.continueBook(page.albumId)
+                KeyNavigation.down: tracks
             }
         }
     }

@@ -102,6 +102,17 @@ const char *const kSchemaV4[] = {
     "fetchedAt INTEGER NOT NULL)",
 };
 
+const char *const kSchemaV5[] = {
+    // what looking for a cue sheet inside a long file found (json empty = none)
+    "CREATE TABLE cue_splits (parentId TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, checkedAt INTEGER NOT NULL)",
+    // audiobooks: where the listener is in each book, and the bookmarks they left
+    "CREATE TABLE resume_points (contextKey TEXT PRIMARY KEY NOT NULL, songId TEXT NOT NULL, positionMs INTEGER NOT NULL, "
+    "finished INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
+    "CREATE TABLE bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, songId TEXT NOT NULL, positionMs INTEGER NOT NULL, "
+    "note TEXT NOT NULL, createdAt INTEGER NOT NULL)",
+    "CREATE INDEX bookmarks_songId ON bookmarks(songId)",
+};
+
 bool configure(QSqlDatabase &db)
 {
     QSqlQuery q(db);
@@ -140,6 +151,8 @@ bool migrate(QSqlDatabase &db, QString *error)
     if (version < 3 && !apply(kSchemaV3, std::size(kSchemaV3)))
         return false;
     if (version < 4 && !apply(kSchemaV4, std::size(kSchemaV4)))
+        return false;
+    if (version < 5 && !apply(kSchemaV5, std::size(kSchemaV5)))
         return false;
     q.exec(QStringLiteral("PRAGMA user_version=%1").arg(Database::SchemaVersion));
     return tx.commit();

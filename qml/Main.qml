@@ -48,7 +48,7 @@ ApplicationWindow {
     function openPlaylist(id) { playerSheet.close(); stack.push(playlistPage, { playlistId: id }) }
     function openAddServer() { stack.push(addServerPage) }
     function openGenre(name) { playerSheet.close(); stack.push(genrePage, { genre: name }) }
-    function ask(title, placeholder, initial, callback) { prompt.ask(title, placeholder, initial, callback) }
+    function ask(title, placeholder, initial, callback, mayBeEmpty) { prompt.ask(title, placeholder, initial, callback, mayBeEmpty) }
 
     // ---- playlists ----
     // Where to put these tracks: one of the servers' playlists, or a new one.
@@ -84,11 +84,15 @@ ApplicationWindow {
             { icon: "next", text: qsTr("Playback speed: ×%1").arg(player.speed), run: () => showSpeedOptions() },
             { icon: "settings", text: equalizer.enabled ? qsTr("Equaliser: %1").arg(equalizer.activeName) : qsTr("Equaliser"),
               run: () => openEqualizer() },
+        ]
+        if (player.audiobook)
+            list.push({ icon: "tag", text: qsTr("Bookmarks"), run: () => showBookmarks() })
+        list = list.concat([
             { icon: "playlistAdd", text: qsTr("Add to a playlist"), run: () => choosePlaylist([c.id]) },
             { icon: "list", text: qsTr("Save the queue as a playlist"),
               run: () => ask(qsTr("Save the queue"), qsTr("Name"), "", (name) => library.createPlaylist(name, player.queueIds())) },
             { icon: "radio", text: qsTr("Song mix"), run: () => { toast(qsTr("Building a mix…")); mixes.playInstant("song", c.id) } }
-        ]
+        ])
         if (c.albumId)
             list.push({ icon: "note", text: qsTr("Go to the album"), run: () => openAlbum(c.albumId) })
         if (c.artistId)
@@ -105,6 +109,36 @@ ApplicationWindow {
     function openSmartPlaylist(id) { playerSheet.close(); stack.push(smartPage, { playlistId: id }) }
     function openSmartEditor(id) { playerSheet.close(); stack.push(smartEditor, { playlistId: id || "" }) }
     function showHelp() { helpSheet.open() }
+    // Goes on in a book where the listener stopped (from its beginning when it was finished).
+    function continueBook(albumId) {
+        var r = audiobooks.resume(albumId)
+        var ids = library.albumSongIds(albumId)
+        var i = r.songId ? ids.indexOf(r.songId) : -1
+        if (ids.length === 0) return
+        if (i < 0 || r.finished) player.playSongs(ids, 0)
+        else player.playSongs(ids, i, false, "", r.positionMs)
+    }
+    function bookProgress(r) {
+        return qsTr("Chapter %1 of %2").arg(r.chapter).arg(r.chapters) + " · " + Theme.time(r.positionMs)
+    }
+    function showBookmarks() {
+        if (!player.hasCurrent) return
+        var id = player.current.id
+        var marks = audiobooks.bookmarks(id)
+        var at = player.position
+        var list = [{ icon: "plus", text: qsTr("Bookmark here (%1)").arg(Theme.time(at)),
+                      run: () => ask(qsTr("New bookmark"), qsTr("A note (optional)"), "", (note) => audiobooks.addBookmark(id, at, note), true) }]
+        for (var i = 0; i < marks.length; ++i)
+            list.push({ icon: "tag", text: Theme.time(marks[i].positionMs) + (marks[i].note ? " — " + marks[i].note : ""),
+                        run: ((ms) => () => player.seek(ms))(marks[i].positionMs) })
+        if (marks.length > 0)
+            list.push({ icon: "trash", text: qsTr("Remove a bookmark…"), run: () => {
+                var del = marks.map((b) => ({ icon: "trash", text: Theme.time(b.positionMs) + (b.note ? " — " + b.note : ""),
+                                              run: () => audiobooks.deleteBookmark(b.id) }))
+                actionSheet.open(qsTr("Remove a bookmark"), "", del)
+            } })
+        actionSheet.open(qsTr("Bookmarks"), player.current.title, list)
+    }
     function openEqualizer() { playerSheet.close(); stack.push(equalizerPage) }
     function showSpeedOptions() {
         var speeds = [0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]

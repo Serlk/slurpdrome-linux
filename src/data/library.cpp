@@ -21,7 +21,8 @@ Library *g_library = nullptr;
 const QString kSongCols = QStringLiteral(
     "s.id, 'song', s.title, s.artist, s.artist, s.album, COALESCE(s.groupAlbumId, s.albumId), "
     "COALESCE(s.groupArtistId, s.artistId), s.coverArt, s.track, s.disc, s.year, s.duration, 0, s.starred, "
-    "s.suffix, s.bitRate, (SELECT d.state FROM downloads d WHERE d.songId = s.id)");
+    "s.suffix, s.bitRate, (SELECT d.state FROM downloads d WHERE d.songId = "
+    "CASE WHEN instr(s.id, '#cue') > 0 THEN substr(s.id, 1, instr(s.id, '#cue') - 1) ELSE s.id END)");
 const QString kAlbumCols = QStringLiteral(
     "a.id, 'album', a.name, a.artist, a.artist, a.name, a.id, COALESCE(a.groupArtistId, a.artistId), a.coverArt, "
     "0, 0, a.year, a.duration, a.songCount, a.starred, NULL, 0, NULL");
@@ -142,7 +143,7 @@ void Library::setStarred(const QString &id, const QString &type, bool starred)
     for (const QString &copy : std::as_const(ids)) {
         Database::exec(db, QStringLiteral("UPDATE %1 SET starred = ?, starredAt = ? WHERE id = ?").arg(table),
                        {starred, starred ? now : 0, copy});
-        if (!Gid::isLocal(copy))
+        if (!Gid::isClientOnly(copy))
             Store::addPending(db, starred ? PendingType::Star : PendingType::Unstar, copy, type, 0);
         Q_EMIT starChanged(copy, type, starred);
     }
@@ -162,7 +163,7 @@ void Library::setRating(const QString &songId, int rating)
         ids << songId;
     for (const QString &copy : std::as_const(ids)) {
         Database::exec(db, QStringLiteral("UPDATE songs SET rating = ? WHERE id = ?"), {rating, copy});
-        if (!Gid::isLocal(copy))
+        if (!Gid::isClientOnly(copy))
             Store::addPending(db, PendingType::Rate, copy, QStringLiteral("song"), rating);
         Q_EMIT ratingChanged(copy, rating);
     }

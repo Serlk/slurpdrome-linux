@@ -2,6 +2,7 @@
 // offscreen: sync, keyboard navigation, playback with a gapless change of track, failover to
 // another source, queue editing, restoring the queue. Screenshots land in <build>/screens.
 #include "app.h"
+#include "data/audiobooks.h"
 #include "data/covers.h"
 #include "data/database.h"
 #include "data/library.h"
@@ -587,6 +588,112 @@ private Q_SLOTS:
         js(QStringLiteral("playerSheet.close()"));
         js(QStringLiteral("player.speed = 1"));
         QCOMPARE(m_app->settings()->playbackSpeed(), 1.0);
+        p->pause();
+    }
+
+    void audiobooksResumeAndBookmarks()
+    {
+        Player *p = m_app->player();
+        Audiobooks *books = m_app->audiobooks();
+        Settings *st = m_app->settings();
+        const QStringList queueBefore = p->queueIds();
+        const QString chapter = QStringLiteral("s1~so1"), album = QStringLiteral("s1~al0_0");
+        QVERIFY(!books->isAudiobook(chapter));
+        st->setAudiobookGenres(QStringLiteral("Audiobook,  jazz "));   // the even albums of the fake library
+        QVERIFY(books->isAudiobook(chapter));
+        QVERIFY(!books->isAudiobook(QStringLiteral("s1~so5")));
+        QVERIFY(books->isBookAlbum(album));
+        QVERIFY(books->resume(album).isEmpty());
+
+        // a book has a speed of its own
+        const QStringList chapters = m_app->library()->albumSongIds(album);
+        QCOMPARE(chapters.size(), 5);
+        p->playSongs(chapters, 1);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 150; }));
+        QVERIFY(p->audiobook());
+        js(QStringLiteral("player.speed = 1.25"));
+        QCOMPARE(st->audiobookSpeed(), 1.25);
+        QCOMPARE(st->playbackSpeed(), 1.0);
+        QCOMPARE(m_app->engine()->speed(), 1.25);
+
+        // pausing remembers the place, here and on the server
+        m_bad.calls.clear();
+        m_good.calls.clear();
+        QVERIFY(listenUntil([&] { return p->position() > 400; }));
+        p->pause();
+        const qint64 stoppedAt = p->position();
+        QVariantMap r = books->resume(album);
+        QCOMPARE(r.value(QStringLiteral("songId")).toString(), chapter);
+        QCOMPARE(r.value(QStringLiteral("chapter")).toInt(), 2);
+        QCOMPARE(r.value(QStringLiteral("chapters")).toInt(), 5);
+        QCOMPARE(r.value(QStringLiteral("positionMs")).toLongLong(), stoppedAt);
+        QTRY_VERIFY((m_bad.calls + m_good.calls).join(QLatin1Char(' ')).contains(QStringLiteral("createBookmark id=so1")));
+        QCOMPARE(books->inProgress().size(), 1);
+
+        // music in between plays at its own speed; then the book goes on from the album's page
+        p->playSongs({QStringLiteral("s1~so5")}, 0);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() > 200; }));
+        QVERIFY(!p->audiobook());
+        QCOMPARE(m_app->engine()->speed(), 1.0);
+        p->pause();
+        js(QStringLiteral("go(0)"));
+        shot(QStringLiteral("36-home-books"));
+        js(QStringLiteral("openAlbum('%1')").arg(album));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 2);
+        QTest::qWait(300);
+        QQuickItem *go = findItem(m_win->contentItem(), QStringLiteral("continueBook"));
+        QVERIFY(go && go->isVisible());
+        shot(QStringLiteral("37-book-album"));
+        go->forceActiveFocus();
+        QTest::keyClick(m_win, Qt::Key_Return);
+        QTRY_COMPARE(p->current().value(QStringLiteral("id")).toString(), chapter);
+        QCOMPARE(p->index(), 1);
+        QCOMPARE(p->count(), 5);
+        QVERIFY(listenUntil([&] { return p->playing() && p->position() >= stoppedAt; }));
+        QVERIFY2(p->position() < stoppedAt + 400, qPrintable(QString::number(p->position())));
+        QCOMPARE(m_app->engine()->speed(), 1.25);
+        p->pause();
+
+        // bookmarks inside a chapter
+        books->addBookmark(chapter, 1234, QStringLiteral("the twist"));
+        js(QStringLiteral("showBookmarks()"));
+        shot(QStringLiteral("38-bookmarks"));
+        js(QStringLiteral("back()"));
+        const QVariantList marks = books->bookmarks(chapter);
+        QCOMPARE(marks.size(), 1);
+        QCOMPARE(marks.first().toMap().value(QStringLiteral("note")).toString(), QStringLiteral("the twist"));
+        books->deleteBookmark(marks.first().toMap().value(QStringLiteral("id")).toLongLong());
+        QVERIFY(books->bookmarks(chapter).isEmpty());
+
+        // another device got further in another book: the server's bookmark is taken over,
+        // while one on ordinary music is not
+        m_good.bookmarks = QJsonArray{
+            QJsonObject{{QStringLiteral("position"), 77000}, {QStringLiteral("changed"), QStringLiteral("2031-01-01T10:00:00Z")},
+                        {QStringLiteral("entry"), QJsonObject{{QStringLiteral("id"), QStringLiteral("so12")}, {QStringLiteral("albumId"), QStringLiteral("al0_2")}}}},
+            QJsonObject{{QStringLiteral("position"), 5000}, {QStringLiteral("changed"), QStringLiteral("2031-01-01T10:00:00Z")},
+                        {QStringLiteral("entry"), QJsonObject{{QStringLiteral("id"), QStringLiteral("so6")}, {QStringLiteral("albumId"), QStringLiteral("al0_1")}}}}};
+        books->pullServerBookmarks();
+        QTRY_COMPARE(books->inProgress().size(), 2);
+        r = books->resume(QStringLiteral("s1~al0_2"));
+        QCOMPARE(r.value(QStringLiteral("positionMs")).toLongLong(), 77000);
+        QCOMPARE(r.value(QStringLiteral("chapter")).toInt(), 3);
+        QVERIFY(books->resume(QStringLiteral("s1~al0_1")).isEmpty());
+        m_good.bookmarks = {};
+
+        // the last chapter running out finishes the book
+        p->playSongs(chapters, 4);
+        QVERIFY(listenUntil([&] { return !p->playing() && p->position() == 0; }, 20000));
+        QVERIFY(books->resume(album).value(QStringLiteral("finished")).toBool());
+        QCOMPARE(books->inProgress().size(), 1);
+
+        js(QStringLiteral("back()"));
+        QTRY_COMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+        books->forget(album);
+        books->forget(QStringLiteral("s1~al0_2"));
+        st->setAudiobookGenres(QStringLiteral("audiobook"));
+        st->setAudiobookSpeed(1.0);
+        st->setAutoplay(false);
+        p->playSongs(queueBefore, 0);
         p->pause();
     }
 

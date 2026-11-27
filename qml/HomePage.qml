@@ -100,6 +100,62 @@ FocusScope {
             { title: qsTr("Favourites"), sort: "starred" },
             { title: qsTr("Something else"), sort: "random" }
         ]
+        // books that were started: one tap goes on where the listener stopped
+        header: Item {
+            id: books
+            property var list: audiobooks.inProgress(12)
+            Connections {
+                target: audiobooks
+                function onChanged() { books.list = audiobooks.inProgress(12) }
+            }
+            width: sections.width
+            height: list.length > 0 ? 132 : 0
+            visible: list.length > 0
+            // the strip appears above what is on screen: bring it into view
+            onHeightChanged: Qt.callLater(sections.positionViewAtBeginning)
+            Text {
+                x: Theme.pad
+                y: 8
+                text: qsTr("Continue listening")
+                color: Theme.text
+                font.pixelSize: Theme.title
+                font.weight: Font.Bold
+                font.letterSpacing: -0.2
+            }
+            ListView {
+                anchors { fill: parent; topMargin: 44 }
+                orientation: ListView.Horizontal
+                leftMargin: Theme.pad
+                rightMargin: Theme.pad
+                spacing: 10
+                clip: true
+                model: books.list
+                delegate: Rectangle {
+                    id: book
+                    required property var modelData
+                    objectName: "book-" + modelData.albumId
+                    width: Math.min(300, sections.width - 2 * Theme.pad - 24)
+                    height: 76
+                    radius: Theme.radiusM
+                    color: activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+                    border.width: activeFocus ? 2 : 0
+                    border.color: Theme.accent
+                    activeFocusOnTab: true
+                    Cover { id: bookCover; art: book.modelData.coverArt || ""; size: 60; x: 8; anchors.verticalCenter: parent.verticalCenter }
+                    Column {
+                        anchors { left: bookCover.right; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        spacing: 2
+                        Text { width: parent.width; text: book.modelData.name; color: Theme.text; font.pixelSize: Theme.body; font.weight: Font.Medium; elide: Text.ElideRight }
+                        Text { width: parent.width; text: book.modelData.artist; color: Theme.textDim; font.pixelSize: Theme.small + 1; elide: Text.ElideRight }
+                        Text { width: parent.width; text: win.bookProgress(book.modelData); color: Theme.accent; font.pixelSize: Theme.small + 1; elide: Text.ElideRight }
+                    }
+                    TapHandler { onTapped: win.continueBook(book.modelData.albumId) }
+                    TapHandler { onLongPressed: win.openAlbum(book.modelData.albumId) }
+                    Keys.onReturnPressed: win.continueBook(modelData.albumId)
+                    Keys.onEnterPressed: win.continueBook(modelData.albumId)
+                }
+            }
+        }
         delegate: Carousel {
             title: modelData.title
             sort: modelData.sort

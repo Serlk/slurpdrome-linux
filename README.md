@@ -29,6 +29,11 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   is switched on with it. A limiter keeps boosts from clipping.
 - **Crossfade** between tracks (albums stay gapless) and **playback speed** ×0.5 … ×3 with the pitch kept.
 - Pauses when the headphones go away; keeps the device from suspending while music plays.
+- **Album images** — a long FLAC with an embedded cue sheet (or, for local files, a `.cue` next to it) becomes
+  an album of separate tracks; the file is read once and never shown as one hour-long song.
+- **Audiobooks** — by genre or by shape (albums of long tracks): the place in every book is remembered and
+  shared with other clients through the server's bookmarks, "Continue listening" on the home page, a speed
+  of their own, a short rewind after a long pause, bookmarks with notes inside chapters.
 - **A seek bar that knows the track** — how much of the file is on the device, and its loudness profile as a
   waveform once all of it is.
 - **Queue** — reorder, remove, play next, shuffle and un-shuffle, repeat; survives a restart with its position.
@@ -38,8 +43,7 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
   (`?` or F1 lists them). Touch works too.
 - Light / dark theme following the system, accent colours; English and Russian.
 
-Not here yet (the Android version has them): CUE images, audiobooks, device-local playlists,
-DLNA / Chromecast, skipping silence.
+Not here yet (the Android version has them): device-local playlists, DLNA / Chromecast, skipping silence.
 
 ## Build
 ```sh

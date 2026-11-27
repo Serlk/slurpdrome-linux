@@ -1,4 +1,5 @@
 #include "deduper.h"
+#include "cue.h"
 #include "core/gid.h"
 #include "core/text.h"
 #include "database.h"
@@ -191,6 +192,7 @@ Deduper::Result Deduper::run(QSqlDatabase &db, const QStringList &sourceOrder, b
             ++res.changed;
         }
     }
+    CueSplitter::hideImages(db);
     tx.commit();
     return res;
 }

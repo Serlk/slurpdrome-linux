@@ -7,7 +7,9 @@ FocusScope {
     property bool shown: false
     property var accept: null
     signal closed()
-    function ask(heading, placeholder, initial, callback) {
+    property bool allowEmpty: false     // an optional note rather than a name
+    function ask(heading, placeholder, initial, callback, mayBeEmpty) {
+        allowEmpty = mayBeEmpty === true
         title = heading
         input.placeholder = placeholder
         input.text = initial || ""
@@ -18,7 +20,7 @@ FocusScope {
     function close() { if (!shown) return; shown = false; closed() }
     function done() {
         var text = input.text.trim()
-        if (text === "")
+        if (text === "" && !allowEmpty)
             return
         var callback = accept
         close()
@@ -64,7 +66,7 @@ FocusScope {
                 anchors.right: parent.right
                 spacing: 8
                 TextButton { text: qsTr("Cancel"); onClicked: sheet.close(); KeyNavigation.right: ok; KeyNavigation.up: input }
-                TextButton { id: ok; primary: true; text: qsTr("OK"); enabled: input.text.trim() !== ""; onClicked: sheet.done(); KeyNavigation.up: input }
+                TextButton { id: ok; primary: true; text: qsTr("OK"); enabled: sheet.allowEmpty || input.text.trim() !== ""; onClicked: sheet.done(); KeyNavigation.up: input }
             }
         }
     }

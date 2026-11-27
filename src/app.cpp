@@ -1,4 +1,5 @@
 #include "app.h"
+#include "data/audiobooks.h"
 #include "data/covers.h"
 #include "data/database.h"
 #include "core/gid.h"
@@ -59,6 +60,12 @@ App::App(const Paths &paths, std::unique_ptr<AudioOutput> output, QObject *paren
     m_engine = new Engine(std::move(output), this);
     m_equalizer = new Equalizer(m_engine, paths.config + QStringLiteral("/equalizer.json"), paths.cache, this);
     m_player = new Player(m_engine, m_sources, m_settings, m_library, m_cache.get(), this);
+    m_books = new Audiobooks(m_sources, m_settings, this);
+    m_player->setAudiobooks(m_books);
+    connect(m_sync, &SyncManager::libraryChanged, m_books, [this] {
+        m_books->libraryChanged();
+        m_books->pullServerBookmarks();   // where another device stopped
+    });
     m_mixes = new Mixes(m_sources, m_settings, m_player, this);
     m_lyrics = new Lyrics(m_sources, m_player, this);
     connect(m_sync, &SyncManager::libraryChanged, m_mixes, &Mixes::invalidate);
@@ -122,6 +129,7 @@ void App::expose(QQmlApplicationEngine *engine)
     ctx->setContextProperty(QStringLiteral("mixes"), m_mixes);
     ctx->setContextProperty(QStringLiteral("lyrics"), m_lyrics);
     ctx->setContextProperty(QStringLiteral("equalizer"), m_equalizer);
+    ctx->setContextProperty(QStringLiteral("audiobooks"), m_books);
     engine->addImageProvider(QStringLiteral("cover"), new CoverProvider(m_covers.get()));
 }
 

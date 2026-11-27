@@ -9,6 +9,7 @@
 class Settings;
 class SourceStore;
 class Library;
+class Audiobooks;
 class StreamCache;
 class Fetch;
 
@@ -31,6 +32,8 @@ class Player : public QAbstractListModel
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
+    // the current track is a chapter of an audiobook: its own speed, resume points, bookmarks
+    Q_PROPERTY(bool audiobook READ audiobook NOTIFY currentChanged)
     Q_PROPERTY(bool radio READ radio WRITE setRadio NOTIFY modeChanged)
     Q_PROPERTY(QString context READ context NOTIFY modeChanged)
     // what the seek bar draws: how much of the file is on the device, and its loudness profile
@@ -62,8 +65,11 @@ public:
     double volume() const { return m_volume; }
     void setVolume(double v);
     QString error() const { return m_error; }
+    // 0.5 … 3, pitch kept; remembered — separately for music and for audiobooks.
     double speed() const;
-    void setSpeed(double speed);   // 0.5 … 3, pitch kept; remembered
+    void setSpeed(double speed);
+    bool audiobook() const { return m_isBook; }
+    void setAudiobooks(Audiobooks *books);
     // Radio switched on by hand: the queue is continued with similar music whatever it came from.
     bool radio() const { return m_radio; }
     void setRadio(bool on);
@@ -77,7 +83,7 @@ public:
     void appendContinuation(const QStringList &ids);
 
     Q_INVOKABLE void playSongs(const QStringList &ids, int startIndex = 0, bool shuffled = false,
-                               const QString &context = {});
+                               const QString &context = {}, qint64 positionMs = 0);
     Q_INVOKABLE void toggleRadio() { setRadio(!m_radio); }
     // What follows the current track ({} at the end of the queue): { id, title, artist, coverArt }.
     Q_INVOKABLE QVariantMap upNext() const;
@@ -156,6 +162,8 @@ private:
     void scheduleNext(bool force = false);
     int followingIndex(int from, bool manual) const;
     qint64 crossfadeInto(const Song &next) const;
+    void applySpeed();
+    void saveBookPosition(bool tellServer);
     int indexOfUid(quint64 uid) const;
     Engine::Track makeTrack(const Song &song, quint64 token, qint64 startMs, QString *copyId);
     void onStarted(quint64 token);
@@ -171,6 +179,9 @@ private:
     void maybeExtend();
 
     Engine *m_engine;
+    Audiobooks *m_books = nullptr;
+    bool m_isBook = false;
+    qint64 m_pausedAt = 0, m_bookSavedAt = 0;
     SourceStore *m_sources;
     Settings *m_settings;
     Library *m_library;

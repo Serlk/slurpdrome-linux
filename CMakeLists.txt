@@ -21,6 +21,8 @@ add_library(slurp-core STATIC
     src/data/database.cpp src/data/database.h
     src/data/store.cpp src/data/store.h
     src/data/sources.cpp src/data/sources.h
+    src/data/audiobooks.cpp src/data/audiobooks.h
+    src/data/cue.cpp src/data/cue.h
     src/data/deduper.cpp src/data/deduper.h
     src/data/sync.cpp src/data/sync.h
     src/data/library.cpp src/data/library.h

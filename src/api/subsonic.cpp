@@ -454,6 +454,16 @@ void SubsonicClient::setRating(const QString &id, int rating)
     call(QStringLiteral("setRating"), {{QStringLiteral("id"), id}, {QStringLiteral("rating"), QString::number(rating)}});
 }
 
+void SubsonicClient::createBookmark(const QString &id, qint64 positionMs)
+{
+    call(QStringLiteral("createBookmark"), {{QStringLiteral("id"), id}, {QStringLiteral("position"), QString::number(positionMs)}});
+}
+
+QJsonArray SubsonicClient::getBookmarks()
+{
+    return call(QStringLiteral("getBookmarks")).value(QLatin1String("bookmarks")).toObject().value(QLatin1String("bookmark")).toArray();
+}
+
 void SubsonicClient::scrobble(const QString &id, qint64 timeMs, bool submission)
 {
     call(QStringLiteral("scrobble"),

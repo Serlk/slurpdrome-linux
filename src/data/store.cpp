@@ -232,7 +232,10 @@ void Store::replacePlaylistEntries(QSqlDatabase &db, const QString &playlistId, 
 void Store::deleteStale(QSqlDatabase &db, const QString &sid, qint64 gen)
 {
     Database::Transaction tx(db);
-    for (const char *t : {"songs", "albums", "artists", "playlists"})
+    // the tracks of split album images are not something a source lists: CueSplitter keeps them
+    Database::exec(db, QStringLiteral("DELETE FROM songs WHERE sourceId = ? AND syncGen != ? AND id NOT LIKE '%#cue%'"), {sid, gen});
+    Database::exec(db, QStringLiteral("DELETE FROM albums WHERE sourceId = ? AND syncGen != ? AND instr(id, '~cue:') = 0"), {sid, gen});
+    for (const char *t : {"artists", "playlists"})
         Database::exec(db, QStringLiteral("DELETE FROM %1 WHERE sourceId = ? AND syncGen != ?").arg(QLatin1String(t)),
                        {sid, gen});
     tx.commit();

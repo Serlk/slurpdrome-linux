@@ -322,8 +322,8 @@ FocusScope {
                 label: qsTr("Playback speed")
                 property var speeds: [0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
                 names: speeds.map((s) => "×" + s)
-                index: { var best = 2; for (var i = 0; i < speeds.length; ++i) if (Math.abs(speeds[i] - player.speed) < 0.01) best = i; return best }
-                onPicked: (i) => player.speed = speeds[i]
+                index: { var best = 2; for (var i = 0; i < speeds.length; ++i) if (Math.abs(speeds[i] - settings.playbackSpeed) < 0.01) best = i; return best }
+                onPicked: (i) => settings.playbackSpeed = speeds[i]
             }
             Choice {
                 width: body.width
@@ -347,6 +347,51 @@ FocusScope {
                 names: steps.map((s) => qsTr("%n second(s)", "", s))
                 index: Math.max(0, steps.indexOf(settings.seekStepSec))
                 onPicked: (i) => settings.seekStepSec = steps[i]
+            }
+
+            Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Audiobooks"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
+            Item {
+                width: body.width
+                height: 64
+                Column {
+                    anchors { left: parent.left; leftMargin: Theme.pad; right: genresButton.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    Text { width: parent.width; text: qsTr("Genres that are books"); color: Theme.text; font.pixelSize: Theme.body; elide: Text.ElideRight }
+                    Text { width: parent.width; text: settings.audiobookGenres; color: Theme.textDim; font.pixelSize: Theme.small + 1; elide: Text.ElideRight }
+                }
+                TextButton {
+                    id: genresButton
+                    anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                    icon: "edit"
+                    text: qsTr("Change")
+                    onClicked: win.ask(qsTr("Genres that are books"), qsTr("Separated by commas"), settings.audiobookGenres,
+                                       (text) => settings.audiobookGenres = text)
+                }
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Albums of long tracks are books")
+                hint: qsTr("Three or more tracks of twenty minutes on average")
+                names: [qsTr("Off"), qsTr("On")]
+                index: settings.audiobookLongTracks ? 1 : 0
+                onPicked: (i) => settings.audiobookLongTracks = i === 1
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Speed of audiobooks")
+                property var speeds: [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+                names: speeds.map((s) => "×" + s)
+                index: { var best = 1; for (var i = 0; i < speeds.length; ++i) if (Math.abs(speeds[i] - settings.audiobookSpeed) < 0.01) best = i; return best }
+                onPicked: (i) => settings.audiobookSpeed = speeds[i]
+            }
+            Choice {
+                width: body.width
+                label: qsTr("Rewind after a long pause")
+                hint: qsTr("Going on in a book after five minutes or more")
+                property var seconds: [0, 5, 10, 15, 30, 60]
+                names: seconds.map((s) => s === 0 ? qsTr("Off") : qsTr("%n second(s)", "", s))
+                index: Math.max(0, seconds.indexOf(settings.audiobookRewindSec))
+                onPicked: (i) => settings.audiobookRewindSec = seconds[i]
             }
 
             Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Mixes"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }

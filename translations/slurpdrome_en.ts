@@ -13,7 +13,7 @@
 <context>
     <name>AlbumPage</name>
     <message numerus="yes">
-        <location filename="../qml/AlbumPage.qml" line="76" />
+        <location filename="../qml/AlbumPage.qml" line="82" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -123,7 +123,7 @@
     <name>Main</name>
     <message numerus="yes">
         <location filename="../qml/Main.qml" line="64" />
-        <location filename="../qml/Main.qml" line="206" />
+        <location filename="../qml/Main.qml" line="240" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
@@ -185,12 +185,13 @@
     <message numerus="yes">
         <location filename="../qml/SettingsPage.qml" line="316" />
         <location filename="../qml/SettingsPage.qml" line="347" />
+        <location filename="../qml/SettingsPage.qml" line="392" />
         <source>%n second(s)</source>
         <translation>
             <numerusform>%n second</numerusform><numerusform>%n seconds</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/SettingsPage.qml" line="374" />
+        <location filename="../qml/SettingsPage.qml" line="419" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>

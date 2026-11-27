@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
@@ -120,6 +121,9 @@ public:
     void star(const QString &id, const QString &kind, bool on);   // kind: song | album | artist
     void setRating(const QString &id, int rating);
     void scrobble(const QString &id, qint64 timeMs, bool submission);
+    // Server-side bookmarks: one position per track and user (how audiobook clients share progress).
+    void createBookmark(const QString &id, qint64 positionMs);
+    QJsonArray getBookmarks();   // [{ position, changed, entry: { id, albumId, … } }]
 
     static ApiSong parseSong(const QJsonObject &o);
     static ApiAlbum parseAlbum(const QJsonObject &o);

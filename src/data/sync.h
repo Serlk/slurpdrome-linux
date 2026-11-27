@@ -8,7 +8,7 @@
 // Mirrors every server into the library; sources are synced independently: a dead server keeps
 // its last snapshot and doesn't block the others.
 namespace SyncJob {
-enum Stage { Pending, Artists, Albums, Tracks, Playlists, Merging, Device };
+enum Stage { Pending, Artists, Albums, Tracks, Playlists, Merging, Device, Images };
 struct Progress {
     QString sourceName;
     Stage stage = Pending;
