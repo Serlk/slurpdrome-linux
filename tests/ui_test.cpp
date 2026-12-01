@@ -984,6 +984,19 @@ private Q_SLOTS:
                 QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);
             }
             QVERIFY(js(QStringLiteral("playerSheet.shown")).toBool());
+            // the queue stands at the right while the player is open: nothing to pull up
+            QVERIFY(js(QStringLiteral("playerSheet.sideQueue")).toBool());
+            QQuickItem *queue = findItem(m_win->contentItem(), QStringLiteral("queuePanel"));
+            QVERIFY(queue);
+            const QRectF where = queue->mapRectToScene(QRectF(0, 0, queue->width(), queue->height()));
+            QVERIFY(qAbs(where.right() - m_win->width()) < 2);
+            QVERIFY(where.width() >= 340 && where.height() >= m_win->height() - 2);
+            // a click on its second row plays that track
+            const int was = p->index();
+            const int target = was == 1 ? 0 : 1;
+            QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(int(where.left() + 120), 60 + target * 54 + 27));
+            QTRY_COMPARE(p->index(), target);
+            QVERIFY(js(QStringLiteral("playerSheet.shown")).toBool());
             p->setVolume(1.0);
             js(QStringLiteral("playerSheet.open(false)"));
             QTest::qWait(500);

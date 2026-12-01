@@ -47,7 +47,8 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
 - **Keyboard and D-pad** everywhere: arrows, Enter, `M` for an item's actions, and the same hotkeys as on Android
   (`?` or F1 lists them). Touch works too.
 - **Two faces**, picked by the machine: on a phone a bottom bar and sheets that slide up; on a computer a side
-  bar, menus at the pointer (right click), a scroll bar to drag and the volume in the player bar. The choice
+  bar, menus at the pointer (right click), a scroll bar to drag, the volume in the player bar and the queue
+  standing beside the open player. The choice
   follows the chassis systemd reports (`hostnamectl chassis`), then whether there is a touch screen; Settings →
   Interface or `SLURPDROME_UI=phone|desktop` override it.
 - Light / dark theme following the system, accent colours; English and Russian.

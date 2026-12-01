@@ -21,6 +21,11 @@ FocusScope {
     readonly property real range: Math.max(1, height - miniH - bottomInset)
     readonly property real queueRange: Math.max(1, height * 0.86 - peekH)
     readonly property real peekH: 60
+    // The desktop's player: the queue stands at the right for as long as the player is open,
+    // instead of hiding behind a bar that has to be pulled up.
+    readonly property bool sideQueue: win.wide && width >= 900
+    readonly property real queueWidth: sideQueue ? Math.min(440, Math.max(340, width * 0.32)) : 0
+    readonly property real queueOpen: sideQueue ? 1 : queue
     visible: player.hasCurrent
 
     function open(withQueue) {
@@ -305,8 +310,8 @@ FocusScope {
         Item {
             id: full
             // on a big screen the player keeps to a column in the middle
-            width: win.wide ? Math.min(parent.width, 860) : parent.width
-            x: (parent.width - width) / 2
+            width: win.wide ? Math.min(parent.width - sheet.queueWidth, 860) : parent.width
+            x: (parent.width - sheet.queueWidth - width) / 2
             height: sheet.height
             y: 48 * (1 - sheet.progress)        // settles in slightly after the surface
             opacity: Math.max(0, Math.min(1, (sheet.progress - 0.1) / 0.5))
@@ -316,6 +321,7 @@ FocusScope {
             readonly property real artSize: Math.max(96, Math.min(width - 112, height - 384))
 
             Rectangle {   // grab handle
+                visible: !win.wide
                 width: 40; height: 4; radius: 2
                 y: 8
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -776,12 +782,15 @@ FocusScope {
             // ======================= the queue panel =======================
             Rectangle {
                 id: panel
-                width: parent.width
-                height: sheet.peekH + sheet.queueRange * sheet.queue
-                anchors.bottom: parent.bottom
-                color: Theme.surfaceHigh
-                topLeftRadius: 24
-                topRightRadius: 24
+                objectName: "queuePanel"
+                x: sheet.sideQueue ? sheet.width - sheet.queueWidth - full.x : 0
+                y: sheet.sideQueue ? 0 : parent.height - height
+                width: sheet.sideQueue ? sheet.queueWidth : parent.width
+                height: sheet.sideQueue ? parent.height : sheet.peekH + sheet.queueRange * sheet.queue
+                color: sheet.sideQueue ? Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.72) : Theme.surfaceHigh
+                topLeftRadius: sheet.sideQueue ? 0 : 24
+                topRightRadius: sheet.sideQueue ? 0 : 24
+                Rectangle { visible: sheet.sideQueue; width: 1; height: parent.height; color: Theme.text; opacity: 0.08 }
                 MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (wheel) => wheel.accepted = true }
                 // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
                 TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
@@ -790,11 +799,11 @@ FocusScope {
                     id: peek
                     width: parent.width
                     height: sheet.peekH
-                    activeFocusOnTab: true
+                    activeFocusOnTab: !sheet.sideQueue
                     Keys.onReturnPressed: sheet.toggleQueue()
                     Keys.onEnterPressed: sheet.toggleQueue()
                     Keys.onUpPressed: playButton.forceActiveFocus()
-                    Keys.onDownPressed: if (sheet.queueShown) queueList.forceActiveFocus()
+                    Keys.onDownPressed: if (sheet.queueShown || sheet.sideQueue) queueList.forceActiveFocus()
                     Accessible.role: Accessible.Button
                     Accessible.name: sheet.queueShown ? qsTr("Show the player") : qsTr("Show the queue")
                     readonly property var next: { player.index; player.count; return player.upNext() }
@@ -818,7 +827,7 @@ FocusScope {
                         spacing: 2
                         Text {
                             width: parent.width
-                            text: sheet.queue > 0.5 ? qsTr("Queue") : (peek.next.title ? qsTr("Up next: %1").arg(peek.next.title) : qsTr("End of the queue"))
+                            text: sheet.queueOpen > 0.5 ? qsTr("Queue") : (peek.next.title ? qsTr("Up next: %1").arg(peek.next.title) : qsTr("End of the queue"))
                             color: Theme.text
                             font.pixelSize: Theme.body
                             font.weight: Font.DemiBold
@@ -826,7 +835,7 @@ FocusScope {
                         }
                         Text {
                             width: parent.width
-                            text: sheet.queue > 0.5 ? qsTr("%n track(s)", "", player.count) : (peek.next.artist || "")
+                            text: sheet.queueOpen > 0.5 ? qsTr("%n track(s)", "", player.count) : (peek.next.artist || "")
                             visible: text !== ""
                             color: Theme.textDim
                             font.pixelSize: Theme.small + 1
@@ -837,23 +846,25 @@ FocusScope {
                         id: peekTail
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         IconButton {
-                            visible: sheet.queue > 0.5 && player.count > 0
+                            visible: sheet.queueOpen > 0.5 && player.count > 0
                             icon: "trash"
                             color: Theme.textDim
                             label: qsTr("Clear the queue")
-                            activeFocusOnTab: sheet.queueShown
+                            activeFocusOnTab: sheet.queueShown || sheet.sideQueue
                             onClicked: { player.clear(); sheet.close() }
                         }
                         Icon {
                             name: "up"
+                            visible: !sheet.sideQueue
                             color: Theme.textDim
                             rotation: 180 * sheet.queue
                             anchors.verticalCenter: parent.verticalCenter
                             width: 40
                         }
                     }
-                    TapHandler { onTapped: sheet.toggleQueue() }
+                    TapHandler { enabled: !sheet.sideQueue; onTapped: sheet.toggleQueue() }
                     DragHandler {
+                        enabled: !sheet.sideQueue
                         target: null
                         xAxis.enabled: false
                         dragThreshold: 8
@@ -872,16 +883,19 @@ FocusScope {
                 ListView {
                     id: queueList
                     anchors { top: peek.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
-                    visible: sheet.queue > 0.02
-                    opacity: sheet.queue
+                    visible: sheet.queueOpen > 0.02
+                    opacity: sheet.queueOpen
                     clip: true
-                    activeFocusOnTab: sheet.queueShown
+                    activeFocusOnTab: sheet.queueShown || sheet.sideQueue
+                    // standing at the side, the list keeps the playing track in view
+                    property int playing: player.index
+                    onPlayingChanged: if (sheet.sideQueue && !moving) positionViewAtIndex(playing, ListView.Contain)
                     keyNavigationEnabled: true
                     highlightMoveDuration: 0
                     model: player
                     onVisibleChanged: if (visible) { currentIndex = player.index; positionViewAtIndex(player.index, ListView.Center) }
                     // pulling the list down past its top goes back to the player
-                    onDragEnded: if (contentY < originY - 56) sheet.queueShown = false
+                    onDragEnded: if (!sheet.sideQueue && contentY < originY - 56) sheet.queueShown = false
                     move: Transition { NumberAnimation { properties: "y"; duration: Theme.medium; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.standard } }
                     displaced: Transition { NumberAnimation { properties: "y"; duration: Theme.medium; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.standard } }
                     remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.quick } }
@@ -910,7 +924,7 @@ FocusScope {
                         } else if (shift && event.key === Qt.Key_Down && currentIndex < count - 1) {
                             player.move(currentIndex, currentIndex + 1); event.accepted = true
                         } else if (event.key === Qt.Key_Up && currentIndex === 0) {
-                            peek.forceActiveFocus(); event.accepted = true
+                            (sheet.sideQueue ? playButton : peek).forceActiveFocus(); event.accepted = true
                         } else if (event.key === Qt.Key_M || event.key === Qt.Key_Menu) {
                             win.showQueueActions(currentIndex); event.accepted = true
                         }

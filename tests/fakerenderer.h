@@ -36,8 +36,10 @@ public:
     }
 
 private:
-    QTcpServer m_server;
+    // before the server: its sockets report "disconnected" while it is destroyed, and the
+    // handler still looks into this
     QHash<QTcpSocket *, QByteArray> m_buf;
+    QTcpServer m_server;
     QElapsedTimer m_clock;
     qint64 m_base = 0;
 
