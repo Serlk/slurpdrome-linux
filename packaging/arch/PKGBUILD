@@ -1,7 +1,7 @@
 # Builds the package from the checkout this file lives in:
 #   cd packaging/arch && makepkg -si
 pkgname=slurpdrome
-pkgver=0.1.0.r9.g1b98f8c
+pkgver=0.1.0   # makepkg rewrites this from git on every build (pkgver below)
 pkgrel=1
 pkgdesc='Navidrome / Subsonic music player'
 arch=('x86_64' 'aarch64')
