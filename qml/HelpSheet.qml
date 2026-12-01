@@ -11,6 +11,8 @@ FocusScope {
 
     Rectangle { anchors.fill: parent; color: Theme.bg }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+    // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+    TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
     PageHeader {
         id: header
         width: parent.width

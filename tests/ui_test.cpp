@@ -903,6 +903,16 @@ private Q_SLOTS:
         QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 3);
         QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(m_win->width() * 3 / 8, m_win->height() - 29));
         QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 1);
+        // … and reaches nothing under the bar: the grid of albums runs on beneath it
+        js(QStringLiteral("win.go(1, 0)"));
+        QTest::qWait(300);
+        for (int x = 40; x < m_win->width(); x += 60) {
+            QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(x, m_win->height() - 50));
+            QTest::qWait(60);
+            QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), 1);
+            js(QStringLiteral("win.go(1, 0)"));
+        }
+        QTest::qWait(400);
 
         const QSize before = m_win->size();
         m_app->settings()->setLayout(2);
@@ -938,9 +948,9 @@ private Q_SLOTS:
         QVERIFY(panel->y() <= aim.y() + 1 && panel->y() + panel->height() <= m_win->height());
         QVERIFY(panel->width() <= 300);
         shot(QStringLiteral("desktop-menu"));
-        // a click beside it closes it and goes nowhere else
+        // a click beside it, on an album, closes it and opens nothing
         const int depth = js(QStringLiteral("stack.depth")).toInt();
-        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(900, 80));
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(900, 250));
         QTRY_VERIFY(!js(QStringLiteral("actionSheet.shown")).toBool());
         QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);
 
@@ -952,6 +962,28 @@ private Q_SLOTS:
             const QPointF mid = vol->mapToScene(QPointF(vol->width() / 2, vol->height() / 2));
             QTest::mouseClick(m_win, Qt::LeftButton, {}, mid.toPoint());
             QTRY_VERIFY(qAbs(p->volume() - 0.5) < 0.06);
+            QTest::qWait(100);
+            QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);   // and the albums under the bar stay shut
+            // every button of the bar keeps the click to itself
+            for (int x = 230; x < m_win->width(); x += 45) {
+                QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(x, m_win->height() - 32));
+                QTest::qWait(60);
+                js(QStringLiteral("playerSheet.close()"));
+                QTest::qWait(60);
+                QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);
+            }
+            if (!p->playing())
+                p->toggle();
+            QTest::qWait(400);
+            // the open player covers the page: a click on the artwork opens nothing behind it
+            js(QStringLiteral("playerSheet.open(false)"));
+            QTest::qWait(600);
+            for (const QPoint &at : {QPoint(300, 250), QPoint(590, 250), QPoint(900, 400), QPoint(60, 300)}) {
+                QTest::mouseClick(m_win, Qt::LeftButton, {}, at);
+                QTest::qWait(60);
+                QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);
+            }
+            QVERIFY(js(QStringLiteral("playerSheet.shown")).toBool());
             p->setVolume(1.0);
             js(QStringLiteral("playerSheet.open(false)"));
             QTest::qWait(500);

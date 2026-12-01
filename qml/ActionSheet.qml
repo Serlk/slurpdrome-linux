@@ -46,6 +46,8 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: Theme.medium } }
         // nothing behind an open sheet reacts; a tap outside closes it
         MouseArea { anchors.fill: parent; enabled: sheet.shown; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true; onClicked: sheet.close() }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; enabled: sheet.shown; onTapped: sheet.close() }
     }
     Rectangle {
         id: panel
@@ -69,6 +71,8 @@ FocusScope {
         topLeftRadius: sheet.popup ? 14 : 24
         topRightRadius: sheet.popup ? 14 : 24
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (wheel) => wheel.accepted = true }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
         DragHandler {
             id: drag
             enabled: !sheet.popup

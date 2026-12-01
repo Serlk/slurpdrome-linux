@@ -34,6 +34,8 @@ FocusScope {
         opacity: sheet.shown ? 0.55 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.medium } }
         MouseArea { anchors.fill: parent; enabled: sheet.shown; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true; onClicked: sheet.close() }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; enabled: sheet.shown; onTapped: sheet.close() }
     }
     Rectangle {
         id: box
@@ -48,6 +50,8 @@ FocusScope {
         Behavior on opacity { NumberAnimation { duration: Theme.quick } }
         Behavior on scale { NumberAnimation { duration: Theme.medium; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.decelerate } }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
         Column {
             id: column
             x: 20

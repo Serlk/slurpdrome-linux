@@ -382,6 +382,7 @@ ApplicationWindow {
         height: win.bottomInset
         Behavior on height { NumberAnimation { duration: Theme.medium; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.decelerate } }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything }
         // the page under the bar must not show through its blurred picture
         Rectangle { anchors.fill: parent; color: Theme.bg; visible: win.effects }
         Loader {

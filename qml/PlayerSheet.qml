@@ -72,6 +72,8 @@ FocusScope {
         opacity: sheet.progress * 0.6
         visible: sheet.progress > 0.001
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
     }
 
     Item {
@@ -83,6 +85,8 @@ FocusScope {
 
         // nothing under the player ever receives what is pressed on it
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+        // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
 
         Rectangle { anchors.fill: parent; color: Theme.bg; opacity: Math.min(1, sheet.progress * 2.5) }
         Rectangle {   // the cover's colour, fading into the background
@@ -779,6 +783,8 @@ FocusScope {
                 topLeftRadius: 24
                 topRightRadius: 24
                 MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (wheel) => wheel.accepted = true }
+                // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+                TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
 
                 Item {
                     id: peek

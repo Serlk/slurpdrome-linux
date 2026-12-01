@@ -19,6 +19,8 @@ Item {
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.text; opacity: 0.06 }
     // nothing under the bar reacts to what is pressed on it
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+    // a MouseArea stops touches, but pointer handlers underneath still see a mouse press: this takes it
+    TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything; }
 
     Row {
         id: brand
