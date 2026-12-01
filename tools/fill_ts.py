@@ -3,6 +3,9 @@
 #   lupdate -no-obsolete -pluralonly src qml -ts translations/slurpdrome_en.ts   (English: plural forms only)
 import xml.etree.ElementTree as ET, sys
 RU = {
+"Interface": "Интерфейс", "Automatic": "Автоматически", "Phone": "Телефон", "Desktop": "Компьютер",
+"This looks like a computer": "Похоже, это компьютер", "This looks like a phone": "Похоже, это телефон",
+"Volume": "Громкость",
 "Server added — fetching the library": "Сервер добавлен — загружаю библиотеку",
 "Add a server": "Добавить сервер", "Address, e.g. music.example.org": "Адрес, например music.example.org",
 "User name": "Имя пользователя", "Password": "Пароль", "Name (optional)": "Название (необязательно)",

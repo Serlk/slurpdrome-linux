@@ -13,6 +13,7 @@
 #include "player/engine.h"
 #include "player/equalizer.h"
 #include "player/output.h"
+#include "sys/device.h"
 #include "sys/inhibit.h"
 #include "player/mpris.h"
 #include "player/player.h"
@@ -64,6 +65,7 @@ App::App(const Paths &paths, std::unique_ptr<AudioOutput> output, QObject *paren
     m_equalizer = new Equalizer(m_engine, paths.config + QStringLiteral("/equalizer.json"), paths.cache, this);
     m_player = new Player(m_engine, m_sources, m_settings, m_library, m_cache.get(), this);
     m_dlna = new Dlna(m_player, m_engine, this);
+    m_device = new Device(m_settings, this);
     m_books = new Audiobooks(m_sources, m_settings, this);
     m_player->setAudiobooks(m_books);
     connect(m_sync, &SyncManager::libraryChanged, m_books, [this] {
@@ -135,6 +137,7 @@ void App::expose(QQmlApplicationEngine *engine)
     ctx->setContextProperty(QStringLiteral("equalizer"), m_equalizer);
     ctx->setContextProperty(QStringLiteral("audiobooks"), m_books);
     ctx->setContextProperty(QStringLiteral("dlna"), m_dlna);
+    ctx->setContextProperty(QStringLiteral("device"), m_device);
     engine->addImageProvider(QStringLiteral("cover"), new CoverProvider(m_covers.get()));
 }
 

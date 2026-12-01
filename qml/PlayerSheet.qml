@@ -212,6 +212,7 @@ FocusScope {
                         iconSize: 22
                         onClicked: library.setStarred(player.current.id, "song", !player.current.starred)
                     }
+                    IconButton { icon: "prev"; label: qsTr("Previous"); visible: win.wide; activeFocusOnTab: false; onClicked: player.previous() }
                     IconButton {
                         icon: player.playing ? "pause" : "play"
                         label: player.playing ? qsTr("Pause") : qsTr("Play")
@@ -220,6 +221,54 @@ FocusScope {
                         onClicked: player.toggle()
                     }
                     IconButton { icon: "next"; label: qsTr("Next"); activeFocusOnTab: false; onClicked: player.next() }
+                    Text {
+                        visible: win.wide
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: 10
+                        rightPadding: 10
+                        text: Theme.time(player.position) + " / " + Theme.time(player.duration)
+                        color: Theme.textDim
+                        font.pixelSize: Theme.small
+                        font.family: Theme.mono
+                    }
+                    Item {   // volume: drag, click or turn the wheel
+                        id: volume
+                        objectName: "miniVolume"
+                        visible: win.wide && !player.remote
+                        width: 104
+                        height: 44
+                        anchors.verticalCenter: parent.verticalCenter
+                        Accessible.role: Accessible.Slider
+                        Accessible.name: qsTr("Volume")
+                        Rectangle {
+                            id: volumeTrack
+                            x: 6
+                            width: parent.width - 12
+                            height: 4
+                            radius: 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.surfaceHighest
+                            Rectangle { width: parent.width * player.volume; height: parent.height; radius: 2; color: volumeArea.containsMouse || volumeArea.pressed ? Theme.accent : Theme.textDim }
+                            Rectangle {
+                                visible: volumeArea.containsMouse || volumeArea.pressed
+                                x: parent.width * player.volume - 6
+                                width: 12; height: 12; radius: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Theme.text
+                            }
+                        }
+                        MouseArea {
+                            id: volumeArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            preventStealing: true
+                            function put(x) { player.volume = Math.max(0, Math.min(1, (x - volumeTrack.x) / volumeTrack.width)) }
+                            onPressed: (mouse) => put(mouse.x)
+                            onPositionChanged: (mouse) => { if (pressed) put(mouse.x) }
+                            onWheel: (wheel) => player.volume = Math.max(0, Math.min(1, player.volume + (wheel.angleDelta.y > 0 ? 0.05 : -0.05)))
+                        }
+                    }
+                    IconButton { icon: "queue"; label: qsTr("Queue"); visible: win.wide; activeFocusOnTab: false; iconSize: 22; onClicked: sheet.open(true) }
                 }
             }
             TapHandler { enabled: sheet.progress < 0.05; onTapped: sheet.open(false) }
@@ -251,7 +300,9 @@ FocusScope {
         // ======================= the full player =======================
         Item {
             id: full
-            width: parent.width
+            // on a big screen the player keeps to a column in the middle
+            width: win.wide ? Math.min(parent.width, 860) : parent.width
+            x: (parent.width - width) / 2
             height: sheet.height
             y: 48 * (1 - sheet.progress)        // settles in slightly after the surface
             opacity: Math.max(0, Math.min(1, (sheet.progress - 0.1) / 0.5))

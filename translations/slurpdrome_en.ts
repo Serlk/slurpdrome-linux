@@ -4,7 +4,7 @@
 <context>
     <name>ActionSheet</name>
     <message numerus="yes">
-        <location filename="../qml/ActionSheet.qml" line="103" />
+        <location filename="../qml/ActionSheet.qml" line="121" />
         <source>%n star(s)</source>
         <translation>
             <numerusform>%n star</numerusform><numerusform>%n stars</numerusform></translation>
@@ -131,26 +131,26 @@
 <context>
     <name>Main</name>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="71" />
-        <location filename="../qml/Main.qml" line="309" />
+        <location filename="../qml/Main.qml" line="75" />
+        <location filename="../qml/Main.qml" line="313" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="79" />
+        <location filename="../qml/Main.qml" line="83" />
         <source>In %n minute(s)</source>
         <translation>
             <numerusform>In %n minute</numerusform><numerusform>In %n minutes</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="118" />
+        <location filename="../qml/Main.qml" line="122" />
         <source>Sent: %n track(s)</source>
         <translation>
             <numerusform>Sent: %n track</numerusform><numerusform>Sent: %n tracks</numerusform></translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/Main.qml" line="176" />
+        <location filename="../qml/Main.qml" line="180" />
         <source>%n device(s) found</source>
         <translation>
             <numerusform>%n device found</numerusform><numerusform>%n devices found</numerusform></translation>
@@ -168,7 +168,7 @@
 <context>
     <name>PlayerSheet</name>
     <message numerus="yes">
-        <location filename="../qml/PlayerSheet.qml" line="772" />
+        <location filename="../qml/PlayerSheet.qml" line="823" />
         <source>%n track(s)</source>
         <translation>
             <numerusform>%n track</numerusform><numerusform>%n tracks</numerusform></translation>

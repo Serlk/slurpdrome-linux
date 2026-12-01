@@ -27,6 +27,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include "sys/device.h"
+#include <QCursor>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -157,6 +159,7 @@ private Q_SLOTS:
         static QTranslator en;
         if (en.load(QStringLiteral(":/i18n/slurpdrome_en.qm")))
             QCoreApplication::installTranslator(&en);
+        qputenv("SLURPDROME_UI", "phone");   // whatever machine the tests run on
         startApp();
         m_app->settings()->setAutoplay(false);   // the first tests look at plain queues; radio has its own test
     }
@@ -880,6 +883,93 @@ private Q_SLOTS:
         QVERIFY(dlna->scanning());
         QTRY_VERIFY_WITH_TIMEOUT(!dlna->scanning(), 10000);
         qInfo("renderers on this network: %d", int(dlna->devices().size()));
+    }
+
+    void desktopFace()
+    {
+        // which face a machine gets
+        QVERIFY(!Device::isDesktop(QStringLiteral("handset"), true));
+        QVERIFY(!Device::isDesktop(QStringLiteral("tablet"), false));
+        QVERIFY(Device::isDesktop(QStringLiteral("laptop"), true));      // a touch screen on a laptop changes nothing
+        QVERIFY(Device::isDesktop(QStringLiteral("desktop"), false));
+        QVERIFY(Device::isDesktop(QString(), false));                    // nothing known, nothing to touch
+        QVERIFY(!Device::isDesktop(QString(), true));
+        QVERIFY(!Device::isDesktop(QStringLiteral("embedded"), true));
+
+        // the phone face answers the mouse too: a click on the bottom bar goes where it is aimed
+        js(QStringLiteral("win.go(0)"));
+        QVERIFY(!js(QStringLiteral("win.wide")).toBool());
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(m_win->width() * 7 / 8, m_win->height() - 29));
+        QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 3);
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(m_win->width() * 3 / 8, m_win->height() - 29));
+        QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 1);
+
+        const QSize before = m_win->size();
+        m_app->settings()->setLayout(2);
+        m_win->resize(1180, 760);
+        QTRY_VERIFY(js(QStringLiteral("win.wide")).toBool());
+        QQuickItem *side = findItem(m_win->contentItem(), QStringLiteral("sideBar"));
+        QVERIFY(side);
+        QTRY_VERIFY(side->isVisible());
+        QCOMPARE(js(QStringLiteral("win.navHeight")).toInt(), 0);
+        // the side bar: the fourth place is Settings, the first is Home
+        qInfo() << "frosted glass:" << js(QStringLiteral("win.effects")).toBool();
+        QTRY_COMPARE(m_win->height(), 760);
+        QTest::qWait(300);   // a real compositor resizes in steps
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(100, 68 + 3 * 44 + 22));
+        QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 3);
+        shot(QStringLiteral("desktop-settings"));
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(100, 68 + 22));
+        QTRY_COMPARE(js(QStringLiteral("win.tab")).toInt(), 0);
+        shot(QStringLiteral("desktop-home"));
+
+        // the right button opens a menu where the pointer is, not a sheet at the bottom
+        js(QStringLiteral("win.go(1, 0)"));
+        QTest::qWait(300);
+        shot(QStringLiteral("desktop-library"));
+        const QPoint aim(520, 300);
+        QCursor::setPos(m_win->mapToGlobal(aim));
+        QTest::mouseClick(m_win, Qt::RightButton, {}, aim);
+        QTRY_VERIFY(js(QStringLiteral("actionSheet.shown")).toBool());
+        QVERIFY(js(QStringLiteral("actionSheet.popup")).toBool());
+        QQuickItem *panel = findItem(m_win->contentItem(), QStringLiteral("actionPanel"));
+        QVERIFY(panel);
+        QTRY_VERIFY(qAbs(panel->x() - aim.x()) < 2);
+        QVERIFY(panel->y() <= aim.y() + 1 && panel->y() + panel->height() <= m_win->height());
+        QVERIFY(panel->width() <= 300);
+        shot(QStringLiteral("desktop-menu"));
+        // a click beside it closes it and goes nowhere else
+        const int depth = js(QStringLiteral("stack.depth")).toInt();
+        QTest::mouseClick(m_win, Qt::LeftButton, {}, QPoint(900, 80));
+        QTRY_VERIFY(!js(QStringLiteral("actionSheet.shown")).toBool());
+        QCOMPARE(js(QStringLiteral("stack.depth")).toInt(), depth);
+
+        // the bar at the bottom carries the volume
+        Player *p = m_app->player();
+        if (p->count() > 0) {
+            QQuickItem *vol = findItem(m_win->contentItem(), QStringLiteral("miniVolume"));
+            QVERIFY(vol && vol->isVisible());
+            const QPointF mid = vol->mapToScene(QPointF(vol->width() / 2, vol->height() / 2));
+            QTest::mouseClick(m_win, Qt::LeftButton, {}, mid.toPoint());
+            QTRY_VERIFY(qAbs(p->volume() - 0.5) < 0.06);
+            p->setVolume(1.0);
+            js(QStringLiteral("playerSheet.open(false)"));
+            QTest::qWait(500);
+            shot(QStringLiteral("desktop-player"));
+            js(QStringLiteral("playerSheet.close()"));
+        }
+
+        // a narrow window on a desktop folds back to the bottom bar
+        m_win->resize(600, 700);
+        QTRY_VERIFY(!js(QStringLiteral("win.wide")).toBool());
+        QTRY_COMPARE(js(QStringLiteral("win.navHeight")).toInt(), 58);
+        shot(QStringLiteral("desktop-narrow"));
+
+        m_app->settings()->setLayout(0);
+        m_win->resize(before);
+        QTRY_COMPARE(m_win->size(), before);
+        QVERIFY(!js(QStringLiteral("device.desktop")).toBool());
+        js(QStringLiteral("win.go(0)"));
     }
 
     void queueSurvivesARestart()

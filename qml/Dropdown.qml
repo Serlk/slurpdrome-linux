@@ -18,6 +18,7 @@ Popup {
     height: Math.min(list.contentHeight + 2 * padding, 400)
     padding: 6
     margins: 8          // stay inside the window
+    popupType: Popup.Item   // inside this window: never a window of its own
     modal: true
     dim: false
     focus: true

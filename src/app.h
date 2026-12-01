@@ -13,6 +13,7 @@ class Mixes;
 class Lyrics;
 class Audiobooks;
 class Dlna;
+class Device;
 class Engine;
 class Equalizer;
 class SleepInhibitor;
@@ -97,6 +98,7 @@ private:
     Lyrics *m_lyrics = nullptr;
     Audiobooks *m_books = nullptr;
     Dlna *m_dlna = nullptr;
+    Device *m_device = nullptr;
     Engine *m_engine = nullptr;
     Equalizer *m_equalizer = nullptr;
     SleepInhibitor *m_inhibitor = nullptr;

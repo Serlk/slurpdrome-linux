@@ -431,6 +431,15 @@ FocusScope {
 
             Text { x: Theme.pad; height: 40; verticalAlignment: Text.AlignBottom; text: qsTr("Appearance"); color: Theme.accent; font.pixelSize: Theme.small + 1; font.weight: Font.DemiBold }
             Choice {
+                objectName: "layoutChoice"
+                width: body.width
+                label: qsTr("Interface")
+                hint: settings.layout === 0 ? (device.desktop ? qsTr("This looks like a computer") : qsTr("This looks like a phone")) : ""
+                names: [qsTr("Automatic"), qsTr("Phone"), qsTr("Desktop")]
+                index: settings.layout
+                onPicked: (i) => settings.layout = i
+            }
+            Choice {
                 objectName: "themeChoice"
                 width: body.width
                 label: qsTr("Theme")

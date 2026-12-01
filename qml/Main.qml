@@ -6,8 +6,8 @@ import Slurpdrome
 ApplicationWindow {
     id: win
     visible: true
-    width: 720
-    height: 720
+    width: device.desktop ? 1180 : 720
+    height: device.desktop ? 760 : 720
     minimumWidth: 320
     minimumHeight: 420
     title: player.hasCurrent ? player.current.title + " — " + player.current.artist : "Slurpdrome"
@@ -17,9 +17,13 @@ ApplicationWindow {
     Binding { target: Theme; property: "accentSeed"; value: settings.accent }
     Binding { target: Theme; property: "reduceMotion"; value: settings.reduceMotion }
     Binding { target: Theme; property: "pureBlack"; value: settings.pureBlack }
+    Binding { target: Theme; property: "desktop"; value: device.desktop }
 
     // What the bars at the bottom cover: scrolling pages leave this much room under their content.
-    readonly property real navHeight: 58
+    // The desktop face: a side bar instead of the bottom one, once there is room for it.
+    readonly property bool wide: device.desktop && width >= 760
+    readonly property real sideWidth: wide ? 212 : 0
+    readonly property real navHeight: wide ? 0 : 58
     readonly property real bottomInset: navHeight + (player.hasCurrent ? playerSheet.miniH : 0)
     // frosted glass needs a GPU; the software renderer gets plain, opaque bars
     readonly property bool effects: settings.blur && glass.GraphicsInfo.api !== GraphicsInfo.Software
@@ -343,7 +347,7 @@ ApplicationWindow {
 
     StackView {
         id: stack
-        anchors.fill: parent
+        anchors { fill: parent; leftMargin: win.sideWidth }
         initialItem: homePage
         focus: true
         onCurrentItemChanged: if (currentItem && !win.overlayOpen) currentItem.forceActiveFocus()
@@ -378,6 +382,8 @@ ApplicationWindow {
         height: win.bottomInset
         Behavior on height { NumberAnimation { duration: Theme.medium; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.decelerate } }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: (wheel) => wheel.accepted = true }
+        // the page under the bar must not show through its blurred picture
+        Rectangle { anchors.fill: parent; color: Theme.bg; visible: win.effects }
         Loader {
             anchors.fill: parent
             active: win.effects
@@ -385,7 +391,7 @@ ApplicationWindow {
                 ShaderEffectSource {
                     id: behind
                     sourceItem: stack
-                    sourceRect: Qt.rect(0, stack.height - glass.height, stack.width, glass.height)
+                    sourceRect: Qt.rect(-stack.x, stack.height - glass.height, glass.width, glass.height)
                     // a third of the pixels is plenty for something that gets blurred anyway
                     textureSize: Qt.size(Math.max(1, glass.width / 3), Math.max(1, glass.height / 3))
                     visible: false
@@ -406,7 +412,17 @@ ApplicationWindow {
     NavBar {
         id: navBar
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: win.navHeight
+        height: 58
+        visible: !win.wide
+        current: win.tab
+        onPicked: (index) => win.go(index)
+    }
+    SideBar {
+        id: sideBar
+        objectName: "sideBar"
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; bottomMargin: win.bottomInset }
+        width: win.sideWidth
+        visible: win.wide
         current: win.tab
         onPicked: (index) => win.go(index)
     }

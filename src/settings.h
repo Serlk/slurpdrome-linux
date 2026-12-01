@@ -50,6 +50,7 @@ public:                                                                         
     SLURP_SETTING(QString, accent, setAccent, "ui/accent", QStringLiteral("#ff6b35"))
     SLURP_SETTING(bool, reduceMotion, setReduceMotion, "ui/reduceMotion", false)
     SLURP_SETTING(bool, pureBlack, setPureBlack, "ui/pureBlack", false)
+    SLURP_SETTING(int, layout, setLayout, "ui/layout", 0)                          // 0 automatic, 1 phone, 2 desktop
     SLURP_SETTING(bool, blur, setBlur, "ui/blur", true)                           // frosted glass behind the bars
     SLURP_SETTING(QString, albumSort, setAlbumSort, "ui/albumSort", QStringLiteral("name"))
 #undef SLURP_SETTING

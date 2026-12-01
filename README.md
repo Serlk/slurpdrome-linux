@@ -46,6 +46,10 @@ C++20 · Qt 6 Quick/QML · SQLite · FFmpeg · PipeWire. Written for the Unihert
 - **Stars and play counts** go to the server; what was done offline is sent when the server is back.
 - **Keyboard and D-pad** everywhere: arrows, Enter, `M` for an item's actions, and the same hotkeys as on Android
   (`?` or F1 lists them). Touch works too.
+- **Two faces**, picked by the machine: on a phone a bottom bar and sheets that slide up; on a computer a side
+  bar, menus at the pointer (right click), a scroll bar to drag and the volume in the player bar. The choice
+  follows the chassis systemd reports (`hostnamectl chassis`), then whether there is a touch screen; Settings →
+  Interface or `SLURPDROME_UI=phone|desktop` override it.
 - Light / dark theme following the system, accent colours; English and Russian.
 
 Not here (the Android version has it): Chromecast.
@@ -66,6 +70,7 @@ it the UI is English only.
 | Alpine / postmarketOS | `qt6-qtbase-dev qt6-qtbase-sqlite qt6-qtdeclarative-dev qt6-qttools-dev ffmpeg-dev pipewire-dev cmake samurai build-base` |
 
 `cmake --install build` puts the binary, a desktop entry and the icon under the prefix.
+On Arch, `cd packaging/arch && makepkg -si` builds and installs a pacman package from the checkout.
 
 ## Where things are kept
 | | |

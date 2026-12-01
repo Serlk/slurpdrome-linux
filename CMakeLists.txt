@@ -39,7 +39,7 @@ add_library(slurp-core STATIC
     src/player/engine.cpp src/player/engine.h
     src/player/eq.cpp src/player/eq.h
     src/player/equalizer.cpp src/player/equalizer.h
-    src/sys/inhibit.cpp src/sys/inhibit.h
+    src/sys/inhibit.cpp src/sys/inhibit.h src/sys/device.cpp src/sys/device.h
     src/player/tempo.cpp src/player/tempo.h
     src/player/waveform.cpp src/player/waveform.h
     src/player/output.cpp src/player/output.h

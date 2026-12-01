@@ -9,6 +9,7 @@ QtObject {
     property color accentSeed: "#ff6b35"
     property bool reduceMotion: false
     property bool pureBlack: false
+    property bool desktop: false        // a mouse and a big screen: tighter rows
 
     readonly property bool dark: mode === 2 || (mode === 0 && Qt.styleHints.colorScheme !== Qt.Light)
 
@@ -36,7 +37,7 @@ QtObject {
     readonly property int radius: 10
     readonly property int radiusM: 14
     readonly property int radiusL: 20
-    readonly property int row: 60
+    readonly property int row: desktop ? 54 : 60
     readonly property int pad: 16
     readonly property int gap: 10
 
